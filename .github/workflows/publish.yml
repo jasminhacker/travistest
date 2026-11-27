@@ -142,6 +142,12 @@ jobs:
           name: frontend-files
           path: backend/static/
       - run: echo "VERSION=$(cat backend/VERSION | tr -d '[:space:]')" >> $GITHUB_ENV
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install "django==6.*"
+      - name: Copy static admin files
+        run: cp -r "$(python -c 'import django, os; print(f"{os.path.dirname(django.__file__)}/contrib/admin/static/admin")')" backend/static/admin
       - uses: docker/setup-buildx-action@v4
       - name: Build and push nginx image
         uses: docker/build-push-action@v7
