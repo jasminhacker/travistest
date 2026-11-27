@@ -77,6 +77,7 @@ class CoreConfig(AppConfig):
             def stop_workers() -> None:
                 # wake up the playback thread and stop it
                 redis.put("stop_playback_loop", True)
+                playback.reconnect_now.set()
                 playback.queue_changed.set()
 
             atexit.register(stop_workers)

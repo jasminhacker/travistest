@@ -1,11 +1,13 @@
 const glob = require('glob');
 const TerserPlugin = require('terser-webpack-plugin');
 const webpack = require('webpack');
+//const { BundleAnalyzerPlugin } = require("webpack-bundle-analyzer");
 
 module.exports = {
   entry: glob.sync('./js/**/*.js'),
   devtool: false,
   plugins: [
+    //new BundleAnalyzerPlugin(),
     new webpack.ProvidePlugin({
       $: 'jquery',
       jQuery: 'jquery',

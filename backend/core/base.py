@@ -67,7 +67,7 @@ def context(request: WSGIRequest) -> Dict[str, Any]:
         # 1. a color is assigned to every user on page load, not on first interaction
         # 2. during state updates every session receives all information,
         #    thus we would have to send the mapping to everyone, revealing session keys
-        "user_color": user_manager.color_of(request.session.session_key),
+        "user_color": user_manager.color_of(request),
         "privileges": {
             "everybody": storage.Privileges.everybody,
             "mod": storage.Privileges.mod,
@@ -97,6 +97,7 @@ def state_dict() -> Dict[str, Any]:
     return {
         "partymode": user_manager.partymode_enabled(),
         "users": user_manager.get_count(),
+        "fraudDetected": redis.get("fraud_detected"),
         "visitors": models.Counter.objects.get_or_create(id=1, defaults={"value": 0})[
             0
         ].value,

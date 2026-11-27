@@ -14,7 +14,7 @@ WORKDIR /opt/raveberry
 
 COPY backend/requirements/common.txt backend/requirements/youtube.txt backend/requirements/spotify.txt backend/requirements/prod.txt backend/requirements/docker.txt /opt/raveberry/requirements/
 
-RUN pip install --no-cache-dir -U -r requirements/docker.txt -r requirements/spotify.txt -r requirements/spotify.txt
+RUN pip install --no-cache-dir -U -r requirements/docker.txt
 RUN mkdir logs
 
 # copying multiple directories in one layer is not easily doable

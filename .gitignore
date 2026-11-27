@@ -26,7 +26,7 @@ __pycache__
 
 # generated static files
 /backend/static/admin
-/backend/static/bundle.js
+/backend/static/*.js
 /backend/static/*.css
 /backend/static/*.css.map
 /backend/static/*.woff2

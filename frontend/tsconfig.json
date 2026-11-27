@@ -3,6 +3,7 @@
 		"rootDir": "./ts",
 		"outDir": "./js",
 		"target": "es6",
+		"module": "esnext",
 		"moduleResolution": "bundler",
 		"allowSyntheticDefaultImports": true,
 		"strict": false,

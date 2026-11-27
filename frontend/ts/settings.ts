@@ -120,7 +120,7 @@ export function onReady() {
     }
 
     // all enable-x and disable-x urls send an empty post.
-    // add this behaviour to each of the corresponding buttons
+    // add this behavior to each of the corresponding buttons
     if (key.startsWith('enable-') || key.startsWith('disable-')) {
       registerPostOnClick(key);
     }
@@ -133,6 +133,11 @@ export function onReady() {
 
   $('#color-indication').on('change', function() {
     post(urls['settings']['set-color-indication'],
+        {value: (<HTMLInputElement> this).value});
+  });
+
+  $('#fraud-prevention').on('change', function() {
+    post(urls['settings']['set-fraud-prevention'],
         {value: (<HTMLInputElement> this).value});
   });
 
@@ -208,7 +213,7 @@ export function onReady() {
   });
 
   registerPostOnClick('delete-current-song');
-  registerPostOnClick('restart-player');
+  registerPostOnClick('reconnect-player');
 
   let keepSubdirsOpen = true;
   $('#library-path').autocomplete({
@@ -352,7 +357,6 @@ export function onReady() {
   });
 
   $('.list-header').on('click tap', function() {
-    console.log("collapse2")
     $(this).siblings('.list-item').animate(collapseAnimationOptions, 'fast');
     $(this).siblings('.list-item').css('display', 'flex');
     $(this).children('.settings-collapser').toggleClass('collapsed');

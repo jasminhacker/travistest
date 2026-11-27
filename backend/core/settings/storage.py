@@ -12,18 +12,26 @@ from core.util import strtobool
 class Interactivity:
     """An enum containing all possible interactivity level descriptions."""
 
-    full_control = "Full Public Control"
-    full_voting = "Up- and Downvoting"
-    upvotes_only = "Upvotes Only"
-    no_control = "No Control"
+    full_control = "Full public control"
+    full_voting = "Up- and downvoting"
+    upvotes_only = "Upvotes only"
+    no_control = "No control"
+
+
+class FraudPrevention:
+    """An enum containing all fraud prevention methods."""
+
+    none = "None"
+    ip = "IP checking"
+    fingerprint = "Browser fingerprinting"
 
 
 class Privileges:
     """An enum containing all privilege levels."""
 
     everybody = "Everybody"
-    mod = "Mod and Admin"
-    admin = "Admin Only"
+    mod = "Mod and admin"
+    admin = "Admin only"
     nobody = "Nobody"
 
 
@@ -34,7 +42,8 @@ PlatformSuggestions = Literal
 defaults = {
     # basic settings
     "interactivity": Interactivity.full_control,
-    "ip_checking": False,
+    "fraud_detection": False,
+    "fraud_prevention": FraudPrevention.none,
     "color_indication": Privileges.nobody,
     "color_offset": 0.0,
     "next_color_index": 0,

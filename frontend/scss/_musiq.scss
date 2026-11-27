@@ -310,7 +310,16 @@ $entry-height: 50px;
 	flex-shrink: 0;
 }
 .queue-info-controls>i {
+	position: relative;
 	margin: 0 3px 0 3px;
+}
+.queue-info-controls>i:after {
+content: '';
+	position: absolute;
+	width: 24px;
+	height: 24px;
+	top: calc(50% - 12px);
+	left: calc(50% - 12px);
 }
 
 .vote-up.pressed {

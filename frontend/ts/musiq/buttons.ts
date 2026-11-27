@@ -1,4 +1,4 @@
-import {state} from './update';
+import {loadFingerprint, state} from './update';
 import {
   localStorageGet, localStorageSet,
   infoToast, successToast, warningToast, errorToast,
@@ -58,6 +58,31 @@ export function showPauseButton() {
   }, 50);
 }
 
+async function requestMusic(key, query, platform) {
+  const body = {
+    query: query,
+    playlist: playlistEnabled(),
+    platform: platform,
+  }
+  if (key !== null) {
+    body["key"] = key;
+  }
+
+  if (loadFingerprint !== null) {
+    body["fingerprint"] = await loadFingerprint;
+  }
+
+  infoToast('searching...', '"' + query + '"');
+  $('#music-input').val('').trigger('change');
+  disablePlaylistMode();
+  $.post(urls['musiq']['request-music'], body).done(function(response) {
+    successToast(response.message, '"' + query + '"');
+    localStorageSet('vote-' + response.key, '1', 1);
+  }).fail(function(response) {
+    errorToast(response.responseText, '"' + query + '"');
+  });
+}
+
 /** Request an archived music item.
  * @param {number} key the database key of the archived item
  * @param {string} query the query that lead to this entry
@@ -65,21 +90,7 @@ export function showPauseButton() {
  */
 export function requestArchivedMusic(key, query,
     platform = localStorageGet('platform')) {
-  $.post(urls['musiq']['request-music'],
-      {
-        key: key,
-        query: query,
-        playlist: playlistEnabled(),
-        platform: platform,
-      }).done(function(response) {
-    successToast(response.message, '"' + query + '"');
-    localStorageSet('vote-' + response.key, '+', 7);
-  }).fail(function(response) {
-    errorToast(response.responseText, '"' + query + '"');
-  });
-  infoToast('searching...', '"' + query + '"');
-  $('#music-input').val('').trigger('change');
-  disablePlaylistMode();
+  requestMusic(key, query, platform);
 }
 
 /** Request a new music item.
@@ -87,20 +98,7 @@ export function requestArchivedMusic(key, query,
  * @param {string} platform the platform the music should be played from
  */
 export function requestNewMusic(query, platform = localStorageGet('platform')) {
-  $.post(urls['musiq']['request-music'],
-      {
-        query: query,
-        playlist: playlistEnabled(),
-        platform: platform,
-      }).done(function(response) {
-    successToast(response.message, '"' + query + '"');
-    localStorageSet('vote-' + response.key, '+', 7);
-  }).fail(function(response) {
-    errorToast(response.responseText, '"' + query + '"');
-  });
-  infoToast('searching...', '"' + query + '"');
-  $('#music-input').val('').trigger('change');
-  disablePlaylistMode();
+  requestMusic(null, query, platform);
 }
 
 /** Shows a modal with additional information for a song.

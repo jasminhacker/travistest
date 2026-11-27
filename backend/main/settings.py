@@ -85,20 +85,21 @@ TEMPLATES = [
 ]
 
 CSRF_FAILURE_VIEW = "core.util.csrf_failure"
-# CSRF_TRUSTED_ORIGINS = [remote_url]
 try:
     # Since django 4.0 not only the Referer is checked for csrf protection, but also HTTP_ORIGIN
     # This leads to csrf failures if there is a protocol mismatch
     # e.g. http://demo.raveberry.party vs https://demo.raveberry.party
     # this happens when django is proxied behind a server that does the ssl-handling
     # list the provided remote url as a trusted origin
-    remote_url = os.environ.get("REMOTE_URL", None)
-    if remote_url is not None:
-        if not remote_url.startswith("https://") and not remote_url.startswith(
-            "http://"
-        ):
-            remote_url = "https://" + remote_url
-        CSRF_TRUSTED_ORIGINS = [remote_url]
+    remote_urls = os.environ.get("REMOTE_URL", None)
+    if remote_urls is not None:
+        CSRF_TRUSTED_ORIGINS = []
+        for remote_url in remote_urls.split(","):
+            if not remote_url.startswith("https://") and not remote_url.startswith(
+                "http://"
+            ):
+                remote_url = "https://" + remote_url
+            CSRF_TRUSTED_ORIGINS.append(remote_url)
 except KeyError:
     pass
 

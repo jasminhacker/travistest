@@ -11,14 +11,25 @@ if [ -z "$ADMIN_PASSWORD" ]; then
 fi
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
 
-echo "Performing Migrations"
+echo "Performing migrations"
 python3 manage.py migrate --noinput
-echo "Creating Users"
+echo "Ensuring user passwords"
 python3 manage.py shell <<EOF
 from django.contrib.auth.models import User
-User.objects.all().delete()
-User.objects.create_superuser('admin', email='', password='$ADMIN_PASSWORD')
-User.objects.create_user('mod', password='$MOD_PASSWORD')
+
+def ensure_user(username, password, admin=False):
+    user, created = User.objects.get_or_create(
+        username=username,
+        defaults={"is_staff": admin, "is_superuser": admin},
+    )
+    changed = False
+    if not created and not user.check_password(password):
+        user.set_password(password)
+        changed = True
+    if changed:
+        user.save()
+ensure_user("admin", "$ADMIN_PASSWORD", admin=True)
+ensure_user("mod", "$MOD_PASSWORD")
 EOF
 
 if [ "$ADMIN_PASSWORD" == "admin" ]; then

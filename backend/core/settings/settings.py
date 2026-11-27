@@ -16,7 +16,7 @@ from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 
 from core import base, redis, tasks, user_manager
-from core.settings.storage import get
+from core.settings.storage import get, FraudPrevention
 from core.state_handler import send_state
 
 
@@ -44,7 +44,9 @@ def state_dict() -> Dict[str, Any]:
     settings_state: Dict[str, Any] = {}
     settings_state["interactivity"] = get("interactivity")
     settings_state["colorIndication"] = get("color_indication")
-    settings_state["ipChecking"] = get("ip_checking")
+    settings_state["fullUserCount"] = redis.get("full_user_count")
+    settings_state["fraudDetection"] = get("fraud_detection")
+    settings_state["fraudPrevention"] = get("fraud_prevention")
     settings_state["downvotesToKick"] = get("downvotes_to_kick")
     settings_state["loggingEnabled"] = get("logging_enabled")
     settings_state["hashtagsActive"] = get("hashtags_active")
@@ -91,6 +93,11 @@ def index(request: WSGIRequest) -> HttpResponse:
 
     context = base.context(request)
     context["urls"] = urls.settings_paths
+    context["fraud_preventions"] = {
+        "none": FraudPrevention.none,
+        "ip": FraudPrevention.ip,
+        "fingerprint": FraudPrevention.fingerprint,
+    }
     library_path = library.get_library_path()
     if os.path.islink(library_path):
         context["local_library"] = os.readlink(library_path)

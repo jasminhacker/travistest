@@ -43,7 +43,7 @@ If prebuilt images aren’t available, build them from source as described in [`
 
 To keep your database data when the containers are recreated, configure a persistent volume for the database. Uncomment the relevant line in the db service in docker-compose.yml.
 
-To use local files from your host system, edit the path to the desired folder in the volumes section of the file. The folder will be available inside the container at `/Music/raveberry`; use this path when scanning your library.
+To use local files from your host system, edit the path to the desired folder in the volumes section of the file. The folder will be available inside the container at `/Music/raveberry`. Use this path when scanning your library.
 
 For Mopidy to play music when it runs in a Docker container:
 - Configure Mopidy to accept connections from the Docker network. For example, start it with `-o http/hostname=0.0.0.0` to bind its HTTP interface to all network interfaces.
@@ -69,6 +69,7 @@ export PYTHONPATH=".venv/lib/python${PYTHON_VERSION}/site-packages/raveberry/"
 celery -A core.tasks worker -O fair -c 6 &
 daphne --bind 0.0.0.0 --port 9000 main.asgi:application
 ```
+
 
 ## First Steps
 
@@ -97,18 +98,36 @@ For an introduction to the basic features, see [`docs/functionality.md`](docs/fu
 ### How do I use Spotify?
 Install Raveberry with the `spotify` extra. If you’re using Docker, Spotify support is already included in the setup.
 ```
-pip install 'rveberry[spotify]'
+pip install 'raveberry[spotify]'
 ```
 See [docs/spotify.md](docs/spotify.md) for instructions on entering your Spotify credentials.
 
 ### The current song is displayed in red, and there is no sound
 Red text means Raveberry can no longer communicate with the music player. The player may have crashed, or the interface between Raveberry and the player may be unable to reconnect.
 
-If you’re using Spotify, the playback device may be unreachable, often because it has lost its internet connection. Make sure the device is online, play any song, then restart Raveberry.
+If you’re using Spotify, the playback device may be unreachable, often because it has lost its internet connection. Make sure the device is online and play any song in the app to make it an active device. Then force a player reconnect in `/settings` > Sound or restart Raveberry if necessary.
 
 Otherwise, Mopidy may have crashed or encountered an error. Restart Mopidy, then restart Raveberry.
 
-### I can't log in, it always says "Please reload"
+### How can I run Raveberry behind a reverse proxy?
+Make sure to forward websocket connections. Here is an example nginx-configuration:
+```
+location / {
+    proxy_pass http://localhost:8080;
+
+    proxy_http_version 1.1;
+    proxy_read_timeout 1d;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+### I can't log in, I only get "Please reload"
 You ran into CSRF protection. This happens when you host Raveberry behind a proxy and the protocols don't match up, e.g. `http://demo.raveberry.party` vs `https://demo.raveberry.party`.
 
 Set Raveberry’s URL in the .env file so it matches the URL you use to access the site.

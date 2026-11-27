@@ -6,16 +6,21 @@ from cachetools import TTLCache
 # Comfort mypy by telling it the value will still be one of the specified ones.
 
 class Interactivity:
-        full_control = "Full Public Control"
-        full_voting = "Up- and Downvoting"
-        upvotes_only = "Upvotes Only"
-        no_control = "No Control"
+    full_control = "Full public control"
+    full_voting = "Up- and downvoting"
+    upvotes_only = "Upvotes only"
+    no_control = "No control"
+
+class FraudPrevention:
+    none = "None"
+    ip = "IP checking"
+    fingerprint = "Browser fingerprinting"
 
 class Privileges:
-        everybody = "Everybody"
-        mod = "Mod and Admin"
-        admin = "Admin Only"
-        nobody = "Nobody"
+    everybody = "Everybody"
+    mod = "Mod and admin"
+    admin = "Admin only"
+    nobody = "Nobody"
 
 PlatformEnabled = Literal[
     "local_enabled",
@@ -36,7 +41,7 @@ cache: TTLCache = TTLCache(ttl=10, maxsize=128)
 @overload
 def get(
     key: Literal[
-        "ip_checking",
+        "fraud_detection",
         "logging_enabled",
         "hashtags_active",
         "privileged_stream",
@@ -82,6 +87,7 @@ def get(
 def get(
     key: Literal[
         "interactivity",
+        "fraud_prevention",
         "color_indication",
         "connectivity_host",
         "additional_keywords",
@@ -102,7 +108,7 @@ def get(key: Literal["fixed_color"]) -> tuple[float, float, float]: ...
 @overload
 def put(
     key: Literal[
-        "ip_checking",
+        "fraud_detection",
         "logging_enabled",
         "hashtags_active",
         "privileged_stream",
@@ -151,6 +157,7 @@ def put(
 def put(
     key: Literal[
         "interactivity",
+        "fraud_prevention",
         "color_indication",
         "connectivity_host",
         "additional_keywords",

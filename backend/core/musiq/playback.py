@@ -15,12 +15,13 @@ from django.utils import timezone
 
 from core import models, redis, user_manager
 from core.musiq import musiq
+from core.musiq import player
 from core.settings import storage
 from core.tasks import app
-from core.musiq import song_utils
 from core.models import CurrentSong
 
 queue_changed = redis.Event("queue_changed")
+reconnect_now = redis.Event("reconnect_now")
 
 queue = models.QueuedSong.objects
 
@@ -75,8 +76,6 @@ class Playback:
         """Returns the next song that should be played, or None if no song should be played.
         Additionally returns whether the song was recovered from the database (True)
         or dequeued from the queue (False)."""
-        # TODO: is this playback_started clear necessary?
-        # self.playback_started.clear()
 
         if models.CurrentSong.objects.exists():
             # recover interrupted song from database
@@ -157,22 +156,32 @@ class Playback:
         return current_song, False
 
     @staticmethod
+    def current_song_position() -> int:
+        try:
+            current_song = CurrentSong.objects.get()
+        except CurrentSong.DoesNotExist:
+            return -1
+
+        if redis.get("paused"):
+            current_position = round(
+                (current_song.last_paused - current_song.created).total_seconds() * 1000
+            )
+        else:
+            current_position = round(
+                (timezone.now() - current_song.created).total_seconds() * 1000
+            )
+        if current_position > current_song.duration * 1000:
+            current_position = -1
+
+        return current_position
+
+    @staticmethod
     def _catch_up(current_song: models.CurrentSong, recovered: bool) -> Optional[int]:
         catch_up = None
 
         if recovered:
             # continue with the current song (approximately) where we last left
-            if redis.get("paused"):
-                catch_up = round(
-                    (current_song.last_paused - current_song.created).total_seconds()
-                    * 1000
-                )
-            else:
-                catch_up = round(
-                    (timezone.now() - current_song.created).total_seconds() * 1000
-                )
-            if catch_up > current_song.duration * 1000:
-                catch_up = -1
+            return Playback.current_song_position()
 
         return catch_up
 
@@ -185,11 +194,9 @@ class Playback:
         error = False
         while True:
             current_song = CurrentSong.objects.get()
-            try:
-                if self.player().should_stop_waiting(error):
-                    break
-            except PlaybackError:
+            if self.player().has_error(error):
                 error = True
+                break
             paused = redis.get("paused")
             if paused:
                 # stay in the loop, the song won't end while paused
@@ -233,14 +240,21 @@ class Playback:
         """The main loop of the player.
         Takes a song from the queue and plays it until it is finished."""
 
+        reconnect_timeout = 1
         while True:
-            if redis.get("playback_error"):
-                # sleep for a short while so continuing errors don't lead to busy loops
-                time.sleep(0.5)
-                continue
-
             if redis.get("stop_playback_loop"):
                 break
+
+            if redis.get("playback_error"):
+                # sleep for an exponential time so continuing errors don't lead to busy loops
+                if not self.player().reconnect():
+                    reconnect_timeout = min(reconnect_timeout * 2, 10 * 60)
+                    reconnect_now.wait(timeout=reconnect_timeout)
+                    reconnect_now.clear()
+                    continue
+                logging.warning("successfully reconnected player")
+                player.set_playback_error(False)
+            reconnect_timeout = 1
 
             current_song, recovered = self._get_next_song()
             if current_song is None:
@@ -256,6 +270,8 @@ class Playback:
                 musiq.controller._pause()
                 musiq.update_state()
                 continue
+            if redis.get("paused"):
+                musiq.controller._pause()
             redis.put("playing", True)
 
             musiq.update_state()
@@ -266,6 +282,7 @@ class Playback:
                     # there was an error while waiting for the song to end
                     # This happens when we could not connect to mopidy (ConnectionError)
                     # We do not delete the current song but recover its state by restarting the loop
+                    player.set_playback_error(True)
                     storage.put("paused", False)
                     redis.put("paused", False)
                     redis.put("playing", False)

@@ -86,8 +86,15 @@
 	font-size: small;
 }
 .menu-row {
-	display: flex;
-	justify-content: space-between;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+}
+.menu-row > :first-child {
+	justify-self: start;
+}
+.menu-row > :last-child {
+	justify-self: end;
 }
 .menu-row>*{
 	min-width: 85px;

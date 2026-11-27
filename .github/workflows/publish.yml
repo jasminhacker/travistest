@@ -16,13 +16,13 @@ jobs:
         with:
           node-version: 'lts/*'
       - run: pip install -r backend/requirements/frontend_build.txt
-      - run: yarn --cwd frontend install
-      - run: yarn --cwd frontend build
+      - run: cd frontend && npm install
+      - run: cd frontend && npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-files
           path: |
-            backend/static/bundle.js
+            backend/static/*.js
             backend/static/style.css
             backend/static/*.woff2
   test-frontend:
@@ -41,8 +41,8 @@ jobs:
           name: frontend-files
           path: backend/static/
       - run: pip install -r backend/requirements/frontend_test.txt
-      - run: yarn --cwd frontend install
-      - run: yarn --cwd frontend test
+      - run: cd frontend && npm install
+      - run: cd frontend && npm run test
   test-backend:
     runs-on: ubuntu-latest
     services:
@@ -89,7 +89,7 @@ jobs:
       - name: Prepare database
         run: |
           python backend/manage.py migrate
-      - run: python backend/manage.py test -v 2
+      - run: python backend/manage.py test
   check-versions:
     runs-on: ubuntu-latest
     outputs:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 import subprocess
 from functools import wraps
 from typing import Callable
@@ -12,9 +13,8 @@ from django.core.handlers.wsgi import WSGIRequest
 from django.db import transaction
 from django.db.models import F
 from django.http import HttpResponseForbidden
-from django.http.response import HttpResponse, HttpResponseBadRequest
+from django.http.response import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 
 from core import models, redis, user_manager
 from core.musiq import musiq, playback, player
@@ -99,6 +99,8 @@ def play(_request: WSGIRequest) -> None:
 
 def _pause() -> None:
     player.pause()
+    if redis.get("paused"):
+        return
     try:
         current_song = models.CurrentSong.objects.get()
         current_song.last_paused = timezone.now()
@@ -274,7 +276,6 @@ def reorder(request: WSGIRequest) -> HttpResponse:
     return HttpResponse()
 
 
-@csrf_exempt
 @user_manager.tracked
 def vote(request: WSGIRequest) -> HttpResponse:
     """Modify the vote-count of the given song by the given amount.
@@ -288,13 +289,11 @@ def vote(request: WSGIRequest) -> HttpResponse:
     if amount < -2 or amount > 2 or amount == 0:
         return HttpResponseBadRequest()
 
-    if storage.get("ip_checking") and not user_manager.try_vote(
-        user_manager.get_client_ip(request), key, amount
-    ):
-        return HttpResponseBadRequest("nice try")
-
-    if storage.get("color_indication") != storage.Privileges.nobody:
-        user_manager.register_vote(request, key, amount)
+    try:
+        if not user_manager.try_vote(request, key, amount):
+            return HttpResponseBadRequest("nice try")
+    except user_manager.UserUnidentifiable:
+        return HttpResponseBadRequest("could not check vote")
 
     models.CurrentSong.objects.filter(queue_key=key).update(votes=F("votes") + amount)
     try:
@@ -324,3 +323,41 @@ def vote(request: WSGIRequest) -> HttpResponse:
             playback.handle_autoplay()
     musiq.update_state()
     return HttpResponse()
+
+
+@user_manager.tracked
+def sync_votes(request: WSGIRequest) -> HttpResponse:
+    """If fingerprinting was recently enabled, store all previously cast votes from this client.
+    Otherwise, ignore votes sent from the client.
+    In any case answer with the votes as they are stored in the server for this user
+    so the client can sync the frontend accordingly."""
+
+    if storage.get(
+        "fraud_prevention"
+    ) == storage.FraudPrevention.fingerprint and redis.connection.get(
+        "allow_client_to_server_vote_sync"
+    ):
+        # in the window where it is allowed votes from the client are accepted unconditionally
+        # this means that diverging states under the same fingerprint
+        # will overwrite the server state alternatingly
+        # In order to prevent abuse,
+        # only the first client->server sync is accepted for any given fingerprint
+        # in addition to the time window
+
+        votes = request.POST.get("votes")
+        fingerprint = request.POST.get("fingerprint")
+        if votes is None or fingerprint is None:
+            return HttpResponseBadRequest()
+        if user_manager.store_votes(json.loads(votes), fingerprint):
+            # only overwrite the color if storing the votes was successful
+            # so that reloads for the same fingerprint don't change the color
+            color = request.POST.get("color")
+            if color is not None:
+                user_manager.set_user_color(request, color)
+
+    response = {
+        "votes": user_manager.get_user_votes(request),
+        "color": user_manager.color_of(request),
+    }
+
+    return JsonResponse(response)

@@ -8,7 +8,7 @@ from django.core.handlers.wsgi import WSGIRequest
 from django.http import HttpResponse, HttpResponseBadRequest
 
 from core import redis, user_manager
-from core.musiq import playback
+from core.musiq import musiq
 from core.settings import storage
 from core.settings.settings import control
 from core.util import strtobool, extract_value
@@ -35,7 +35,7 @@ def _check_internet() -> None:
 
 @control
 def set_interactivity(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables voting based on the given value."""
+    """Sets interactivity based on the given value."""
     value, response = extract_value(request.POST)
     if value not in [
         getattr(storage.Interactivity, attr)
@@ -49,7 +49,7 @@ def set_interactivity(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_color_indication(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables voting based on the given value."""
+    """Sets color indication based on the given value."""
     value, response = extract_value(request.POST)
     if value not in [
         getattr(storage.Privileges, attr)
@@ -62,10 +62,41 @@ def set_color_indication(request: WSGIRequest) -> HttpResponse:
 
 
 @control
-def set_ip_checking(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables ip checking based on the given value."""
+def update_user_count(_request: WSGIRequest) -> None:
+    """Force an update on the active user count."""
+    user_manager.update_user_count()
+
+
+@control
+def set_fraud_detection(request: WSGIRequest) -> HttpResponse:
+    """Enables or disables logging of requests and play logs based on the given value."""
     value, response = extract_value(request.POST)
-    storage.put("ip_checking", strtobool(value))
+    storage.put("fraud_detection", strtobool(value))
+    return response
+
+
+@control
+def set_fraud_prevention(request: WSGIRequest) -> HttpResponse:
+    """Sets fraud prevention based on the given value."""
+    value, response = extract_value(request.POST)
+    if value not in [
+        getattr(storage.FraudPrevention, attr)
+        for attr in dir(storage.FraudPrevention)
+        if not attr.startswith("__")
+    ]:
+        return HttpResponseBadRequest("Invalid value")
+    storage.put("fraud_prevention", value)
+    if value == storage.FraudPrevention.fingerprint:
+        # fingerprints are only generated after enabling this option
+        # in order for the server to be able to check voting behavior,
+        # previous votes need to be sent to the server.
+        # Malicious use of this endpoint is limited
+        # by only allowing it to happen a short time after enabling this option
+        # Since clients can only send their votes if the webpage is active,
+        # it can not be too short though
+        redis.connection.set("allow_client_to_server_vote_sync", "True", ex=60 * 5)
+    # send a musiq state so all clients know to potentially enable fingerprinting
+    musiq.update_state()
     return response
 
 
@@ -87,7 +118,7 @@ def set_logging_enabled(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_hashtags_active(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables logging of requests and play logs based on the given value."""
+    """Enables or disables whether hashtags become active by default based on the given value."""
     value, response = extract_value(request.POST)
     storage.put("hashtags_active", strtobool(value))
     return response
@@ -95,7 +126,7 @@ def set_hashtags_active(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_privileged_stream(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables logging of requests and play logs based on the given value."""
+    """Sets whether only privileged users can access audio streaming based on the given value."""
     value, response = extract_value(request.POST)
     storage.put("privileged_stream", strtobool(value))
     return response
@@ -129,12 +160,6 @@ def set_connectivity_host(request: WSGIRequest) -> HttpResponse:
 def check_internet(_request: WSGIRequest) -> None:
     """Checks whether an internet connection exists and updates the internal state."""
     _check_internet()
-
-
-@control
-def update_user_count(_request: WSGIRequest) -> None:
-    """Force an update on the active user count."""
-    user_manager.update_user_count()
 
 
 @control

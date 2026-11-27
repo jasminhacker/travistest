@@ -3,28 +3,15 @@
 from __future__ import annotations
 
 import logging
-import re
-import subprocess
-import time
-from threading import Thread
-from typing import Optional
 
-from django.conf import settings as conf
 from django.core.handlers.wsgi import WSGIRequest
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 
-from core import redis, util
+from core import redis
+from core.musiq import playback
 from core.models import CurrentSong
-from core.settings import settings, storage, system
+from core.settings import storage
 from core.settings.settings import control
-from core.tasks import app
-
-# to control that only one bluetoothctl process is active at a time
-# we use a redis variable instead of a redis lock
-# we need to release the lock(=kill the process) in a different request than the one that started it
-# this made using the lock complicated, and only one admin should be using the page at once anyway
-
-# bluetooth_devices: List[Dict[str, str]] = []
 
 
 @control
@@ -90,6 +77,11 @@ def set_output(request: WSGIRequest) -> HttpResponse:
     storage.put("output", output)
 
     return _set_output(output)
+
+
+@control
+def reconnect_player(_request: WSGIRequest) -> None:
+    playback.reconnect_now.set()
 
 
 @control

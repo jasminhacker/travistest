@@ -1,5 +1,6 @@
 import 'bootstrap';
 import 'jquerykeyframes';
+import {loadFingerprint} from './musiq/update';
 
 const toastTimeout = 2000;
 let currentToastId = 0;
@@ -179,6 +180,14 @@ export function updateBaseState(state) {
   }
 
   updatePlatformClasses();
+
+  if (ADMIN) {
+    if (state.fraudDetected) {
+      $("#fraud-banner").slideDown('fast');
+    } else {
+      $("#fraud-banner").slideUp('fast');
+    }
+  }
 }
 
 // this default behaviors can be overwritten by individual pages
@@ -501,13 +510,24 @@ export function onReady() {
     toggleTheme();
   });
 
-  $('#user-color').on('change', function() {
-    $.post(urls['set-user-color'], {value: $('#user-color').val()}).done(function(response) {
+  const userColor = $('#user-color');
+  // use attr instead of value so initially unset colors can be discerned from black
+  localStorageSet('userColor', userColor.attr('value'), 1);
+  userColor.on('change', async function() {
+    const newColor = $('#user-color').val();
+    const body = {
+      value: newColor,
+    }
+    if (loadFingerprint !== null) {
+      body["fingerprint"] = await loadFingerprint;
+    }
+    infoToast('');
+    await $.post(urls['set-user-color'], body).done(function(response) {
       successToast(response);
+      localStorageSet('userColor', newColor, 1);
     }).fail(function(response) {
       errorToast(response.responseText);
     });
-    infoToast('');
   });
 
   $('#local').on('click tap', function() {

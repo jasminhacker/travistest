@@ -40,10 +40,19 @@ def mopidy_command(important: bool = False) -> Iterator[bool]:
     if important:
         timeout = None
     if mopidy_lock.acquire(blocking_timeout=timeout):
-        yield True
-        mopidy_lock.release()
+        try:
+            yield True
+        except (
+            requests.exceptions.ConnectionError,
+            MopidyError,
+        ) as e:
+            logging.warning("mopidy command could not be executed")
+            logging.warning(e)
+            player.set_playback_error(True)
+        finally:
+            mopidy_lock.release()
     else:
-        logging.warning("mopidy command could not be executed")
+        logging.warning("mopidy lock could not be acquired")
         player.set_playback_error(True)
         yield False
 
@@ -63,6 +72,17 @@ class MopidyPlayer(player.Player):
         @PLAYER.on_event("track_playback_started")
         def _on_playback_started(_event) -> None:
             self.playback_started.set()
+
+    def reconnect(self) -> bool:
+        global PLAYER
+        try:
+            PLAYER.playback.get_state()
+            return True
+        except (
+            requests.exceptions.ConnectionError,
+            MopidyError,
+        ):
+            return False
 
     def start_song(self, song, catch_up: float):
         with mopidy_command(important=True):
@@ -99,27 +119,17 @@ class MopidyPlayer(player.Player):
                 PLAYER.playback.get_time_position()
                 PLAYER.playback.seek(catch_up)
                 PLAYER.playback.get_time_position()
-                if redis.get("paused"):
-                    PLAYER.playback.pause()
                 PLAYER.mixer.set_volume(volume)
 
-    def should_stop_waiting(self, previous_error: bool) -> bool:
-        error = False
+    def has_error(self, previous_error: bool) -> bool:
         with mopidy_command() as allowed:
             if allowed:
                 try:
-                    # if there was an error previously, then a stopped state means
-                    # that mopidy is back up. stop waiting and continue the main loop
-                    if PLAYER.playback.get_state() == "stopped" and previous_error:
-                        return True
-                    # previously we also used this to check for the song end,
-                    # but this is now done via the start point and duration of a song
+                    # call get_state to check whether we still have a connection to mopidy
+                    PLAYER.playback.get_state()
                 except (requests.exceptions.ConnectionError, MopidyError):
                     # error during state get, skip until reconnected
-                    error = True
-        if error:
-            # raise outside of the with block to free resources
-            raise PlaybackError
+                    return True
         return False
 
 

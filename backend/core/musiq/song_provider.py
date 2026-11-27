@@ -218,6 +218,9 @@ class SongProvider(MusicProvider):
         self, items: List[Dict], get_title_and_artist: Callable[[Dict], Tuple[str, str]]
     ) -> Optional[Dict]:
         """Returns the first item in the given list that is not filtered."""
+        if not items:
+            self.error = "No search results"
+            return None
         for item in items:
             artist, title = get_title_and_artist(item)
             if song_utils.is_forbidden(artist) or song_utils.is_forbidden(title):

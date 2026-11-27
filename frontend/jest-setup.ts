@@ -36,6 +36,6 @@ try {
   fs.statSync('../static/dark.css');
 } catch (err) {
   if (err.code == 'ENOENT') {
-    child.spawnSync('yarn', ['sass', 'scss/dark.scss', '../static/dark.css']);
+    child.spawnSync('npm', ['sass', 'scss/dark.scss', '../static/dark.css']);
   }
 }

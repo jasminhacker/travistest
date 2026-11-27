@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.12.0 - 2026-11-10
+
+- Streamlined project for Pi-less use to improve maintainability
+- Removed: Spotify local playback (playback on a Spotify app via the api is still supported)
+- Removed: System install on a Raspberry Pi and its Bluetooth, hotspot and OS integration
+- Removed: Screen & LED visualization
+- Removed: Soundcloud support
+- Removed: Audio streaming
+- Try to automatically reconnect to unavailable Spotify device
+- Manual reconnection also possible, restart not required anymore
+- Fixed an issue where the client IP was not correctly forwarded in a docker compose setup
+- Fraud detection (off by default): Notify admin if there are more sessions than IPs
+- Fraud prevention (off by default): Use client IPs to prevent duplicate votes by the same user
+- Fingerprinting (off by default): Alternatively use browser fingerprinting to prevent duplicate votes
+- If votes are checked, Server vote state is properly shown client-side to avoid confusion
+- Users stay logged in across docker container restarts
+- /login shows authenticated user and allows to log out
+- Fixed an issue where storing a Spotify token after authorization did not work
+- Spotify songs can be seeked again
+- Icons in dropdown are properly centered
+- Significantly reduced docker image size and number of necessary docker compose services
+- Adapted backend and frontend for newer library versions
+- Use different open music for testing
+- Moved to pyproject.toml
+
 ## 0.11.5 - 2025-12-10
 
 - Use virtualenv instead of modifying system packages

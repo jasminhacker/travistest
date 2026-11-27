@@ -25,15 +25,18 @@ def set_playback_error(error: bool) -> None:
 class Player:
     """Class containing methods to interface with playback software."""
 
+    def reconnect(self) -> bool:
+        """Try to reconnect to the depended on service.
+        Returns True on success, False otherwise."""
+        return True
+
     def start_song(self, song, catch_up: float):
         """Start's the specified song.
         Raises a PlaybackError on error."""
         raise NotImplementedError
 
-    def should_stop_waiting(self, previous_error: bool) -> bool:
-        """check whether the main loop should stop waiting for the song to end.
-        Returns True if it should stop waiting, False otherwise.
-        Raises PlaybackError on error."""
+    def has_error(self, previous_error: bool) -> bool:
+        """Check whether the player has an error."""
         return False
 
 

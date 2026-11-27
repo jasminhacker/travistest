@@ -1,5 +1,6 @@
 """This module provides functionality to interface with Redis."""
 
+import time
 from ast import literal_eval
 from typing import Any, Dict, List, Optional, Tuple, Union, Literal
 
@@ -31,6 +32,11 @@ defaults = {
     "library_scan_progress": "0 / 0 / 0",
     # user manager
     "last_user_count_update": 0.0,
+    "user_session_count": 0,
+    "user_ip_count": 0,
+    "user_fingerprint_count": 0,
+    "full_user_count": "? / ? / ?",
+    "fraud_detected": False,
     "last_requests": {},
 }
 
@@ -39,7 +45,11 @@ connection = Redis(host=conf.REDIS_HOST, port=conf.REDIS_PORT, decode_responses=
 
 def start() -> None:
     """Initializes the module by clearing all keys."""
-    connection.flushdb()
+    connection.delete("stop_playback_loop")
+    connection.delete("playback_error")
+    connection.delete("mopidy_lock")
+    connection.delete("queue_changed:set")
+    connection.delete("reconnect_now:set")
 
 
 def get(key: str) -> Union[bool, int, float, str, List, Dict, Tuple]:
@@ -69,28 +79,40 @@ class Event:
     """A class that provides basic functionality similar to threading.Event using redis."""
 
     def __init__(self, name: str) -> None:
-        self.name = name
-        self.is_set = False
-        self.lock = connection.lock(f"{self.name}_lock")
+        self.key = f"{name}:set"
+        self.channel = name
 
-    def wait(self) -> None:
+    def is_set(self) -> bool:
+        return connection.exists(self.key) > 0
+
+    def wait(self, timeout: float | None = None) -> bool:
         """Blocks until the event is set."""
-        with self.lock:
-            is_set = self.is_set
-        if is_set:
-            return
+        deadline = None if timeout is None else time.monotonic() + max(0, timeout)
         pubsub = connection.pubsub(ignore_subscribe_messages=True)
-        pubsub.subscribe(self.name)
-        next(pubsub.listen())
-        pubsub.close()
+        try:
+            pubsub.subscribe(self.channel)
+
+            while True:
+                if self.is_set():
+                    return True
+
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if remaining is not None and remaining <= 0:
+                    return self.is_set()  # Catch a set at the timeout boundary.
+
+                message = pubsub.get_message(
+                    ignore_subscribe_messages=True, timeout=remaining
+                )
+                if message is None:
+                    continue
+        finally:
+            pubsub.close()
 
     def set(self) -> None:
         """Set the event and wake up all waiting threads."""
-        with self.lock:
-            self.is_set = True
-            connection.publish(self.name, "")
+        connection.set(self.key, "1")
+        connection.publish(self.channel, "")
 
     def clear(self) -> None:
         """Clear this Event, allowing threads to wait for it."""
-        with self.lock:
-            self.is_set = False
+        connection.delete(self.key)

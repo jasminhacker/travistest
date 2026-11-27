@@ -6,7 +6,12 @@ import {
   playlistEnabled,
   disablePlaylistMode,
 } from './buttons';
-import {infoToast, successToast, warningToast, errorToast} from '../base';
+import {
+  infoToast,
+  successToast,
+  warningToast,
+  errorToast,
+} from '../base';
 
 /** Adds handlers to buttons that are visible when voting is disabled. */
 export function onReady() {

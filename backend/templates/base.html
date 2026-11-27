@@ -54,6 +54,10 @@
 				<span id="goto-update">show me</span> <span id="remind-updates">remind me later</span> <span id="ignore-updates">don't ask again</span>
 			</div>
 		</div>
+		<div id="fraud-banner" class="information-banner">
+			<i class="fas fa-info-circle"></i>
+			Possible fraud detected! Consider enabling fraud prevention in <a href="{% url 'settings' %}">settings</a> <br/>
+		</div>
 		{% if demo %}
 		<div id="demo-banner" class="information-banner" style="display: block;">
 			<i class="fas fa-info-circle"></i>
@@ -107,9 +111,9 @@
 							<span>Votes</span>
 						</div>
 						{% endif %}
-						{% if controls_enabled %}
+						{% if is_admin %}
 						<div class="with-description">
-							<a href="{% url 'settings' %}"{%if not is_admin%} style='visibility: hidden;'{%endif%}>
+							<a href="{% url 'settings' %}">
 								<i class="fas fa-sliders-h"></i>
 							</a>
 							<span>Settings</span>
@@ -176,25 +180,19 @@
 						<span>You can also reach out via:</span>
 						<div id="feedback-links">
 							<div class="with-description">
-								<a id="web-link" target="_blank" rel="noopener" href="https://github.com/raveberry/raveberry/issues" class="unlink">
+								<a target="_blank" rel="noopener" href="https://github.com/raveberry/raveberry/issues" class="unlink">
 									<i class="fab fa-github" id="github"></i>
 								</a>
 								<span>Github</span>
 							</div>
 							<div class="with-description">
-								<a id="web-link" target="_blank" rel="noopener" href="https://discord.gg/dy7Jxvjj9H" class="unlink">
+								<a target="_blank" rel="noopener" href="https://discord.gg/dy7Jxvjj9H" class="unlink">
 									<i class="fab fa-discord" id="discord"></i>
 								</a>
 								<span>Discord</span>
 							</div>
 							<div class="with-description">
-								<a id="web-link" target="_blank" rel="noopener" href="https://www.reddit.com/r/raveberry" class="unlink">
-									<i class="fab fa-reddit" id="reddit"></i>
-								</a>
-								<span>Reddit</span>
-							</div>
-							<div class="with-description">
-								<a id="web-link" target="_blank" rel="noopener" href="mailto:raveberry@jhacker.de" class="unlink">
+								<a target="_blank" rel="noopener" href="mailto:raveberry@jhacker.de" class="unlink">
 									<i class="fas fa-envelope"></i>
 								</a>
 								<span>Mail</span>

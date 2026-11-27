@@ -1,5 +1,5 @@
 import {keyOfElement} from './buttons';
-import {state} from './update';
+import {loadFingerprint, state} from './update';
 import {localStorageSet, warningToastWithBar, errorToast} from '../base';
 
 /** Adds handlers to buttons that are visible when voting is enabled. */
@@ -42,83 +42,89 @@ export function onReady() {
    * @param {HTMLElement} button the button that was pressed to vote
    * @param {number} key the key of the voted song
    * @param {number} amount the amount of votes, from -2 to +2. */
-  function vote(button, key, amount) {
+  async function vote(button, key, amount) {
+    const body = {
+      key: key,
+      amount: amount,
+    }
+    if (loadFingerprint !== null) {
+      body["fingerprint"] = await loadFingerprint;
+    }
+    return $.post(urls['musiq']['vote'], body);
+  }
+
+  $('#content').on('click tap', '.vote-up, .vote-down', async function() {
+    if (!canVote()) return;
+
+    const button = $(this);
+    const upvote = button.parent().children('.vote-up');
+    const downvote = button.parent().children('.vote-down');
+    const upvoteClicked = button.hasClass('vote-up');
     let votes = button.closest('.queue-entry').find('.queue-index');
     if (votes.length == 0) {
       votes = button.siblings('#current-song-votes');
     }
-    votes.text(parseInt(votes.text()) + amount);
-    $.post(urls['musiq']['vote'], {
-      key: key,
-      amount: amount,
-    }).fail(function(response) {
-      errorToast(response.responseText);
-      votes.text(parseInt(votes.text()) - amount);
-    });
-  }
 
-  $('#content').on('click tap', '.vote-up', function() {
-    if (!canVote()) {
-      return;
-    }
-    let key = -1;
-    if ($(this).closest('#current-song-card').length > 0) {
-      if (state == null || state.currentSong == null) {
-        return;
-      }
+    let key;
+    if (button.closest('#current-song-card').length > 0) {
+      if (state?.currentSong == null) return;
       key = state.currentSong.queueKey;
     } else {
-      key = keyOfElement($(this));
+      key = keyOfElement(button);
     }
-    if (key == -1) {
-      return;
-    }
-    const other = $(this).siblings('.vote-down');
-    if ($(this).hasClass('pressed')) {
-      $(this).removeClass('pressed');
-      localStorageSet('vote-' + key, '0', 7);
-      vote($(this), key, -1);
+    if (key == -1) return;
+    const voteKey = `vote-${key}`;
+
+    // states buttons
+    // +1     ^ -
+    //  0     - -
+    // -1     - v
+    // transition table
+    //     ^  v
+    // +1  0 -1
+    //  0 +1 -1
+    // -1 +1  0
+
+    let stateBefore, stateAfter;
+    if (upvote.hasClass('pressed')) {
+      stateBefore = 1;
+      stateAfter = upvoteClicked ? 0 : -1;
+    } else if (downvote.hasClass('pressed')) {
+      stateBefore = -1;
+      stateAfter = upvoteClicked ? 1 : 0;
     } else {
-      $(this).addClass('pressed');
-      if (other.hasClass('pressed')) {
-        other.removeClass('pressed');
-        vote($(this), key, 2);
-      } else {
-        vote($(this), key, 1);
+      stateBefore = 0;
+      stateAfter = upvoteClicked ? 1 : -1;
+    }
+
+    const amount = stateAfter - stateBefore;
+
+    function applyState(voteState) {
+      if (voteState == 1) {
+        upvote.addClass('pressed');
+        downvote.removeClass('pressed');
+      } else if (voteState == 0) {
+        upvote.removeClass('pressed');
+        downvote.removeClass('pressed');
+      } else if (voteState == -1) {
+        upvote.removeClass('pressed');
+        downvote.addClass('pressed');
       }
-      localStorageSet('vote-' + key, '+', 7);
     }
-  });
-  $('#content').on('click tap', '.vote-down', function() {
-    if (!canVote()) {
-      return;
-    }
-    let key = -1;
-    if ($(this).closest('#current-song-card').length > 0) {
-      if (state == null || state.currentSong == null) {
-        return;
-      }
-      key = state.currentSong.queueKey;
-    } else {
-      key = keyOfElement($(this));
-    }
-    if (key == -1) {
-      return;
-    }
-    const other = $(this).siblings('.vote-up');
-    if ($(this).hasClass('pressed')) {
-      $(this).removeClass('pressed');
-      localStorageSet('vote-' + key, '0', 7);
-      vote($(this), key, 1);
-    } else {
-      $(this).addClass('pressed');
-      if (other.hasClass('pressed')) {
-        other.removeClass('pressed');
-        vote($(this), key, -2);
-      } else {
-        vote($(this), key, -1);
-      }
-      localStorageSet('vote-' + key, '-', 7);
+
+    // update state optimistically and undo change in failure case
+    applyState(stateAfter);
+    votes.text(parseInt(votes.text()) + amount);
+    // localStorage *needs* to be set before the vote request is sent
+    // so a state update does not use a wrong local storage
+    localStorageSet(voteKey, stateAfter.toString(), 1);
+    try {
+      await vote(button, key, amount);
+    } catch (error) {
+      errorToast(error.responseText);
+      applyState(stateBefore);
+      localStorageSet(voteKey, stateBefore.toString(), 1);
+      votes.text(parseInt(votes.text()) - amount);
     }
   });
 }

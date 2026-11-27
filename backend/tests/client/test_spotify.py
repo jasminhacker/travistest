@@ -1,3 +1,4 @@
+import json
 import os
 
 from django.urls import reverse
@@ -10,9 +11,9 @@ class SpotifyTests(MusicTest):
     def setUp(self) -> None:
         try:
             # copy these from the instance where you signed in at http://localhost:8080/admin/core/setting
-            # set - a  # automatically export all variables
-            # source.env
-            # set + a
+            # set -a  # automatically export all variables
+            # source .env
+            # set +a
             client_id = os.environ["SPOTIFY_CLIENT_ID"]
             client_secret = os.environ["SPOTIFY_CLIENT_SECRET"]
             redirect_uri = os.environ["SPOTIFY_REDIRECT_URI"]
@@ -36,6 +37,12 @@ class SpotifyTests(MusicTest):
         )
 
         self.client.post(reverse("set-spotify-enabled"), {"value": "true"})
+        outputs = json.loads(self.client.get(reverse("list-outputs")).content)
+        for output in outputs:
+            device = output["id"]
+            if device.startswith("spotify-"):
+                self.client.post(reverse("set-output"), {"value": device})
+                break
 
     def test_query(self) -> None:
         self.client.post(

@@ -7,7 +7,7 @@ Install dependencies for raveberry (if not already installed for running raveber
 sudo apt install -y python3-pip ffmpeg gstreamer1.0-plugins-bad inetutils-ping mopidy postgresql redis-server
 ```
 
-Install [yarn](https://classic.yarnpkg.com/lang/en/docs/install/).
+Install [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm)
 
 ## Setup Github
 
@@ -68,11 +68,11 @@ Fix the issue / add the feature described in your branch
 
 ```
 cd frontend
-yarn install
-yarn build
+npm install
+npm run build
 ```
 
-You can also use the `yarn js` and `yarn css` commands to only build the javascript or css files. Use `yarn watch-js` and `yarn watch-css` to automatically rebuild on file changes.
+You can also use the `npm run js` and `npm run css` commands to only build the javascript or css files. Use `npm run watch-js` and `npm run watch-css` to automatically rebuild on file changes.
 
 ## Build docker containers
 

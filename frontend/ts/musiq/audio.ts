@@ -8,7 +8,7 @@ export function syncAudioStream(userClicked = false) {
   if (!streamAvailable) {
     return;
   }
-  const audio = <any>$('audio')[0];
+  const audio = $('audio')[0] as any;
   if (CLIENT_STREAMING) {
     if (state.currentSong && !state.currentSong.streamUrl) {
       // a song is playing but it provided no stream url

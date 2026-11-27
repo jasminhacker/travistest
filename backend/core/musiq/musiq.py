@@ -15,7 +15,6 @@ from django.http import HttpResponseBadRequest
 from django.http.response import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 
 from core import base, redis, user_manager, util
 from core.models import CurrentSong, QueuedSong
@@ -124,8 +123,6 @@ def try_providers(session_key: str, providers: List[MusicProvider]) -> MusicProv
     return provider
 
 
-# accessed by the discord bot
-@csrf_exempt
 @user_manager.tracked
 def request_music(request: WSGIRequest) -> HttpResponse:
     """Endpoint to request music."""
@@ -160,18 +157,15 @@ def request_music(request: WSGIRequest) -> HttpResponse:
             return HttpResponseBadRequest("No placeholder was created")
         queue_key = queued_song.id
 
-        if storage.get("ip_checking"):
-            assert queue_key
-            user_manager.try_vote(user_manager.get_client_ip(request), queue_key, 1)
-
-        if storage.get("color_indication") != storage.Privileges.nobody:
-            user_manager.register_song(request, queue_key)
-            user_manager.register_vote(request, queue_key, 1)
+        try:
+            if not user_manager.try_vote(request, queue_key, 1, initial_vote=True):
+                return HttpResponseBadRequest("nice try")
+        except user_manager.UserUnidentifiable:
+            return HttpResponseBadRequest("could not check vote")
 
     return JsonResponse({"message": provider.ok_message, "key": queue_key})
 
 
-@user_manager.tracked
 def request_radio(request: WSGIRequest) -> HttpResponse:
     """Endpoint to request radio for the current song."""
     try:
@@ -210,23 +204,28 @@ def index(request: WSGIRequest) -> HttpResponse:
     return render(request, "musiq.html", context)
 
 
-def _add_color_indication(engagement, song_dict) -> None:
-    requested_by = None
-    votes = {}
-    if engagement is not None:
-        requested_by, votes = ast.literal_eval(engagement)
-    song_dict["requestedBy"] = user_manager.color_of(requested_by)
-    song_dict["requesterVote"] = votes.get(requested_by, 0)
+def _add_color_indication(song_dict) -> None:
+    try:
+        # current song
+        queue_key = song_dict["queueKey"]
+    except KeyError:
+        # queued songs
+        queue_key = song_dict["id"]
+    requester, requester_vote, other_votes = user_manager.get_song_votes(queue_key)
+
+    song_dict["requestedBy"] = redis.connection.get(f"color:{requester}")
+    song_dict["requesterVote"] = requester_vote
     song_dict["upvotes"] = []
     song_dict["downvotes"] = []
-    for session_key, amount in votes.items():
-        if session_key == requested_by:
-            continue
-        color = user_manager.color_of(session_key)
+    for user, amount in other_votes.items():
+        color = redis.connection.get(f"color:{user}")
+
+        amount = int(amount)
         if amount > 0:
             song_dict["upvotes"].append(color)
-        else:
+        elif amount < 0:
             song_dict["downvotes"].append(color)
+        # don't show neutral votes
 
 
 def state_dict() -> Dict[str, Any]:
@@ -240,6 +239,7 @@ def state_dict() -> Dict[str, Any]:
     musiq_state["repeat"] = storage.get("repeat")
     musiq_state["autoplay"] = storage.get("autoplay")
     musiq_state["volume"] = storage.get("volume")
+    musiq_state["fraudPrevention"] = storage.get("fraud_prevention")
 
     try:
         current_song = CurrentSong.objects.get()
@@ -249,8 +249,7 @@ def state_dict() -> Dict[str, Any]:
             current_song_dict["duration"]
         )
         if storage.get("color_indication") != storage.Privileges.nobody:
-            engagement = redis.connection.get(f"engagement-{current_song.queue_key}")
-            _add_color_indication(engagement, current_song_dict)
+            _add_color_indication(current_song_dict)
         musiq_state["currentSong"] = current_song_dict
 
         paused = storage.get("paused")
@@ -283,8 +282,7 @@ def state_dict() -> Dict[str, Any]:
             song_dict["duration"]
         )
         if storage.get("color_indication"):
-            engagement = redis.connection.get(f"engagement-{song.id}")
-            _add_color_indication(engagement, song_dict)
+            _add_color_indication(song_dict)
         song_queue.append(song_dict)
         if song_dict["duration"] < 0:
             # skip duration of placeholders

@@ -1,8 +1,14 @@
-import {localStorageGet, registerSpecificState} from '../base';
+import {
+  localStorageGet,
+  localStorageSet,
+  registerSpecificState,
+} from '../base';
 import {showPlayButton, showPauseButton} from './buttons';
 import {syncAudioStream} from './audio';
 
 export let state = null;
+export let loadFingerprint = null;
+
 let animationInProgress = false;
 
 const downloadSvg = `
@@ -21,7 +27,7 @@ export function clearState() {
 
 /** Update the musiq state.
  * @param {Object} newState an object containing all state information */
-export function updateState(newState) {
+export async function updateState(newState) {
   if (!('musiq' in newState)) {
     // this state is not meant for a musiq update
     return;
@@ -30,6 +36,68 @@ export function updateState(newState) {
   let oldState = null;
   if (state != null) {
     oldState = jQuery.extend(true, {}, state);
+  }
+  state = newState.musiq;
+
+  if (state.fraudPrevention && state.fraudPrevention != "None" && state.fraudPrevention != oldState?.fraudPrevention) {
+    if (state.fraudPrevention.toLowerCase().includes("fingerprint") && loadFingerprint == null) {
+      loadFingerprint = import('@fingerprintjs/fingerprintjs')
+          .then(FingerprintJS => FingerprintJS.load({monitoring: false}))
+          .then(fp => fp.get())
+          .then(result => result.visitorId);
+    }
+
+    function syncVotes(fingerprint = null) {
+      // get all cast votes from the local storage, honoring expiry
+      const votes = Object.fromEntries(
+          Object.keys({ ...localStorage })
+              .filter((key) => key.startsWith('vote-'))
+              .flatMap((key) => {
+                const value = localStorageGet(key);
+                return localStorage.getItem(key) === null ? [] : [[key.substring('vote-'.length), value]];
+              })
+      );
+      // send them to the server to sync client and server vote state
+      const body = {
+        votes: JSON.stringify(votes),
+        color: localStorageGet("userColor"),
+      }
+      if (fingerprint) {
+        body["fingerprint"] = fingerprint;
+      }
+      $.post(urls['musiq']['sync-votes'], body).done(function(response) {
+        // overwrite client state with that from the server
+        for (const [key, value] of Object.entries(response.votes)) {
+          // only store positive integer keys and values in {-1, 0, 1}
+          if (/^\d+$/.test(key) && typeof value === "string" && ["-1", "0", "1"].includes(value)) {
+            localStorageSet('vote-' + key, value, 1);
+          }
+          // only updating the keys sent from the server leads to a problem where
+          // votes for songs not in the server list might still have client-side votes
+          // but server side neutral state.
+          // A solution would be to iterate through the queue/storage and delete the vote for every song
+          // that is not in the server list.
+          // This happens rarely enough(?) that I don't care.
+        }
+        // update button state due to changed localstorage
+        const currentSong = state.currentSong;
+        if (currentSong !== null) {
+          updateButtonState(null, currentSong.queueKey);
+        }
+        $('#song-queue>li').each(function(index, li) {
+          updateButtonState($(li), state.songQueue[index].id);
+        });
+
+        $('#user-color').val(response.color);
+        localStorageSet("userColor", response.color, 1);
+      });
+    }
+
+    if (loadFingerprint !== null) {
+      syncVotes(await loadFingerprint);
+    } else {
+      syncVotes()
+    }
   }
 
   if (newState.playbackError) {
@@ -40,7 +108,6 @@ export function updateState(newState) {
 
   const currentSong = newState.musiq.currentSong;
   if (currentSong == null) {
-    state = newState.musiq;
     $('#current-song-title').empty();
     $('#current-song-title').append($('<em/>').text('Currently Empty'));
     $('#current-song-title').trigger('change');
@@ -58,28 +125,16 @@ export function updateState(newState) {
 
     showPlayButton();
   } else {
-    state = newState.musiq;
-
     if (oldState == null ||
-      oldState.currentSong == null ||
-      oldState.currentSong.id != state.currentSong.id) {
+        oldState.currentSong == null ||
+        oldState.currentSong.id != state.currentSong.id) {
       // only update the current song title if it changed,
       // so the marquee effect does not reset
       insertDisplayName($('#current-song-title'), currentSong);
       $('#current-song-title').trigger('change');
     }
 
-    const previousVote = localStorageGet('vote-' + currentSong.queueKey);
-    if (previousVote == '+') {
-      $('#song-votes .vote-up').addClass('pressed');
-      $('#song-votes .vote-down').removeClass('pressed');
-    } else if (previousVote == '-') {
-      $('#song-votes .vote-down').addClass('pressed');
-      $('#song-votes .vote-up').removeClass('pressed');
-    } else {
-      $('#song-votes .vote-down').removeClass('pressed');
-      $('#song-votes .vote-up').removeClass('pressed');
-    }
+    updateButtonState(null, currentSong.queueKey)
 
     $('#current-song-votes').text(currentSong.votes);
 
@@ -300,6 +355,34 @@ function createQueueItem() {
   return li;
 }
 
+function updateButtonState(entry, song_id) {
+  const previousVote = localStorageGet('vote-' + song_id);
+  if (entry == null) {
+    // current song
+    if (previousVote == '1') {
+      $('#song-votes .vote-up').addClass('pressed');
+      $('#song-votes .vote-down').removeClass('pressed');
+    } else if (previousVote == '-1') {
+      $('#song-votes .vote-down').addClass('pressed');
+      $('#song-votes .vote-up').removeClass('pressed');
+    } else {
+      $('#song-votes .vote-down').removeClass('pressed');
+      $('#song-votes .vote-up').removeClass('pressed');
+    }
+  } else {
+    const up = entry.find('.vote-up');
+    const down = entry.find('.vote-down');
+    up.removeClass('pressed');
+    down.removeClass('pressed');
+    if (previousVote == '1') {
+      up.addClass('pressed');
+    }
+    if (previousVote == '-1') {
+      down.addClass('pressed');
+    }
+  }
+}
+
 /** Update a given queue entry with the information from a given song.
  * @param {Object} entry the list item to be updated
  * @param {Object} song the song containing all information
@@ -360,15 +443,7 @@ function updateInformation(entry, song) {
     }
   }
 
-  const previousVote = localStorageGet('vote-' + song.id);
-  if (previousVote == '+') {
-    const up = entry.find('.vote-up');
-    up.addClass('pressed');
-  }
-  if (previousVote == '-') {
-    const down = entry.find('.vote-down');
-    down.addClass('pressed');
-  }
+  updateButtonState(entry, song.id);
 }
 
 /** Apply the given state without any animation from scratch.
