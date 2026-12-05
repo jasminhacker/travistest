@@ -8,7 +8,6 @@ from django.utils import autoreload
 
 
 def restart_celery() -> None:
-    """Kills all celery workers and starts new ones."""
     subprocess.call(["pkill", "-9", "-f", "celery -A core.tasks"])
 
     # https://docs.celeryproject.org/en/stable/userguide/tasks.html

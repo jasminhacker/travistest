@@ -25,6 +25,8 @@
 - Use different open music for testing
 - Moved to pyproject.toml
 
+- fix scrolling
+
 ## 0.11.5 - 2025-12-10
 
 - Use virtualenv instead of modifying system packages

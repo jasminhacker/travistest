@@ -1,7 +1,7 @@
 """This module contains all url endpoints and maps them to their corresponding functions."""
 
 import inspect
-from typing import Any, List, Union
+from typing import Any
 
 from django.core.handlers.wsgi import WSGIRequest
 from django.urls import URLPattern, URLResolver, include, path
@@ -21,7 +21,7 @@ from core.settings import sound
 from core.settings import system
 from core import state_handler
 
-urlpatterns: List[Union[URLPattern, URLResolver]] = [
+urlpatterns: list[URLPattern | URLResolver] = [
     path("", RedirectView.as_view(pattern_name="musiq", permanent=False), name="base"),
     path("musiq/", musiq.index, name="musiq"),
     path("settings/", settings.index, name="settings"),
@@ -50,7 +50,7 @@ urlpatterns: List[Union[URLPattern, URLResolver]] = [
 urlmethods = [urlpattern.callback for urlpattern in urlpatterns]
 
 
-def get_paths(objs: List[Any]) -> List[URLPattern]:
+def get_paths(objs: list[Any]) -> list[URLPattern]:
     """Iterates through the given objects and identifies all methods that serve http requests.
     A url pattern is generated for each of these methods,
     but only if no such path exists already in urlpatterns.

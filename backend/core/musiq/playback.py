@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-import datetime
 import logging
-import os
 import random
 import time
-from typing import Optional, Tuple
 
-from django.conf import settings as conf
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import models, redis, user_manager
+from core import models, redis
 from core.musiq import musiq
 from core.musiq import player
 from core.settings import storage
@@ -27,11 +23,10 @@ queue = models.QueuedSong.objects
 
 
 class PlaybackError(Exception):
-    pass
+    """Raised whenever there is an issue during song playback."""
 
 
 def start() -> None:
-    """Initializes this module by starting the playback."""
     paused = storage.get("paused")
     redis.put("paused", paused)
     _loop.delay()
@@ -64,7 +59,7 @@ class Playback:
             "spotify-"
         ):
             redis.put("active_player", "spotify")
-        elif redis.get("mopidy_available"):
+        elif redis.get("mopidy_available") and storage.get("output") == "mopidy":
             redis.put("active_player", "mopidy")
         else:
             redis.put("active_player", "fake")
@@ -72,7 +67,7 @@ class Playback:
     def player(self):
         return self.players[redis.get("active_player")]
 
-    def _get_next_song(self) -> Tuple[Optional[models.CurrentSong], bool]:
+    def _get_next_song(self) -> tuple[models.CurrentSong | None, bool]:
         """Returns the next song that should be played, or None if no song should be played.
         Additionally returns whether the song was recovered from the database (True)
         or dequeued from the queue (False)."""
@@ -82,6 +77,7 @@ class Playback:
             return models.CurrentSong.objects.get(), True
 
         if queue.count() == 0:
+            player.pause()
             queue_changed.wait()
             queue_changed.clear()
 
@@ -90,7 +86,7 @@ class Playback:
             return None, False
 
         # select the next song depending on settings
-        song: Optional[models.QueuedSong]
+        song: models.QueuedSong | None
         if storage.get("interactivity") in [
             storage.Interactivity.upvotes_only,
             storage.Interactivity.full_voting,
@@ -133,7 +129,7 @@ class Playback:
             archived_song = models.ArchivedSong.objects.get(
                 url=current_song.external_url
             )
-            votes: Optional[int]
+            votes: int | None
             if storage.get("interactivity") in [
                 storage.Interactivity.upvotes_only,
                 storage.Interactivity.full_voting,
@@ -175,16 +171,6 @@ class Playback:
 
         return current_position
 
-    @staticmethod
-    def _catch_up(current_song: models.CurrentSong, recovered: bool) -> Optional[int]:
-        catch_up = None
-
-        if recovered:
-            # continue with the current song (approximately) where we last left
-            return Playback.current_song_position()
-
-        return catch_up
-
     def _wait_until_song_end(self) -> bool:
         """Wait until the song is over.
         Returns True when finished without errors, False otherwise."""
@@ -193,8 +179,11 @@ class Playback:
         # playback_ended.wait()
         error = False
         while True:
-            current_song = CurrentSong.objects.get()
-            if self.player().has_error(error):
+            try:
+                current_song = CurrentSong.objects.get()
+            except CurrentSong.DoesNotExist:
+                return True
+            if self.player().has_error():
                 error = True
                 break
             paused = redis.get("paused")
@@ -214,7 +203,7 @@ class Playback:
             if redis.get("stop_playback_loop"):
                 # in order to stop the playback thread, return False, making the main loop restart.
                 # it will check this variable again and terminate itself.
-                return False
+                return True
         return not error
 
     def _song_finished(self, current_song: models.CurrentSong) -> None:
@@ -260,18 +249,19 @@ class Playback:
             if current_song is None:
                 continue
 
-            catch_up = self._catch_up(current_song, recovered)
+            # continue with the current song (approximately) where we last left
+            catch_up = Playback.current_song_position() if recovered else None
 
             try:
                 self.player().start_song(current_song, catch_up)
             except PlaybackError:
                 # when a song can't be started, pause the playback
                 # and have the user restart playback manually after fixing the error
-                musiq.controller._pause()
+                musiq.controller.pause_playback()
                 musiq.update_state()
                 continue
             if redis.get("paused"):
-                musiq.controller._pause()
+                musiq.controller.pause_playback()
             redis.put("playing", True)
 
             musiq.update_state()
@@ -305,7 +295,7 @@ def _loop() -> None:
     connection.close()
 
 
-def handle_autoplay(url: Optional[str] = None) -> None:
+def handle_autoplay(url: str | None = None) -> None:
     """Checks whether to add a song by autoplay and does so if necessary.
     :param url: if given, this url is used to find the next autoplayed song.
     Otherwise, the current song is used."""
@@ -337,6 +327,6 @@ def handle_autoplay(url: Optional[str] = None) -> None:
 
 
 def stop() -> None:
-    """Stops the playback main loop, only used for tests."""
+    """Stops the playback main loop. Only used for tests."""
     redis.put("stop_playback_loop", True)
     queue_changed.set()

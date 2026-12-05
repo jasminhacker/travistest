@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import os
-import subprocess
 from functools import wraps
-from typing import Any, Callable, Dict, Optional
+from typing import Any
+from collections.abc import Callable
 
 from django.conf import settings as conf
 from django.contrib.auth.decorators import user_passes_test
@@ -15,13 +15,13 @@ from django.core.handlers.wsgi import WSGIRequest
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 
-from core import base, redis, tasks, user_manager
+from core import base, redis, user_manager
 from core.settings.storage import get, FraudPrevention
 from core.state_handler import send_state
 
 
 def control(
-    func: Callable[[WSGIRequest], Optional[HttpResponse]],
+    func: Callable[[WSGIRequest], HttpResponse | None],
 ) -> Callable[[WSGIRequest], HttpResponse]:
     """A decorator that makes sure that only the admin changes a setting."""
 
@@ -37,11 +37,10 @@ def control(
     return wraps(func)(_decorator)
 
 
-def state_dict() -> Dict[str, Any]:
-    """Extends the base state with settings-specific information and returns it."""
+def state_dict() -> dict[str, Any]:
     state = base.state_dict()
 
-    settings_state: Dict[str, Any] = {}
+    settings_state: dict[str, Any] = {}
     settings_state["interactivity"] = get("interactivity")
     settings_state["colorIndication"] = get("color_indication")
     settings_state["fullUserCount"] = redis.get("full_user_count")
@@ -87,7 +86,6 @@ def state_dict() -> Dict[str, Any]:
 
 @user_passes_test(user_manager.is_admin)
 def index(request: WSGIRequest) -> HttpResponse:
-    """Renders the /settings page. Only admin is allowed to see this page."""
     from core import urls
     from core.settings import library
 
@@ -105,12 +103,12 @@ def index(request: WSGIRequest) -> HttpResponse:
         context["local_library"] = "/"
     context["version"] = conf.VERSION
     context["spotify_scope"] = (
-        "user-read-playback-state user-modify-playback-state user-library-read playlist-read-private playlist-read-collaborative"
+        "user-read-playback-state user-modify-playback-state user-library-read "
+        "playlist-read-private playlist-read-collaborative"
     )
     context["spotify_oauth_authorize_url"] = "https://accounts.spotify.com/authorize"
     return render(request, "settings.html", context)
 
 
 def update_state() -> None:
-    """Sends an update event to all connected clients."""
     send_state(state_dict())

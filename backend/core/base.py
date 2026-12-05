@@ -2,13 +2,13 @@
 
 import os
 import random
-from typing import Any, Dict
+from typing import Any
 
+import requests
 from django.core.handlers.wsgi import WSGIRequest
 from django.db import transaction
 from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.http.response import HttpResponse, JsonResponse
-from django.shortcuts import render
 from django.urls import reverse
 
 from django.conf import settings as conf
@@ -45,7 +45,7 @@ def _increment_counter() -> int:
     return counter.value
 
 
-def context(request: WSGIRequest) -> Dict[str, Any]:
+def context(request: WSGIRequest) -> dict[str, Any]:
     """Returns the base context that is needed on every page.
     Increments the visitors counter."""
     from core import urls
@@ -87,7 +87,7 @@ def context(request: WSGIRequest) -> Dict[str, Any]:
     }
 
 
-def state_dict() -> Dict[str, Any]:
+def state_dict() -> dict[str, Any]:
     """This function constructs a base state dictionary with website wide state.
     Pages sending states extend this state dictionary."""
     try:
@@ -120,22 +120,20 @@ def submit_hashtag(request: WSGIRequest) -> HttpResponse:
 
 
 def logged_in(request: WSGIRequest) -> HttpResponse:
-    """This endpoint is visited after every login.
-    Redirect the admin to the settings and everybody else to the musiq page."""
     if user_manager.is_admin(request.user):
         return HttpResponseRedirect(reverse("settings"))
     return HttpResponseRedirect(reverse("musiq"))
 
 
-def set_user_color(request: WSGIRequest) -> None:
-    """Set user color for indication of votes.
-    Situated in base because the dropdown is accessible from every page."""
+def set_user_color(request: WSGIRequest) -> HttpResponse:
     return user_manager.set_user_color(request)
 
 
 def upgrade_available(_request: WSGIRequest) -> HttpResponse:
-    """Checks whether newer Raveberry version is available."""
-    latest_version = system.fetch_latest_version()
+    try:
+        latest_version = system.fetch_latest_version()
+    except (requests.exceptions.ConnectionError, requests.HTTPError):
+        return JsonResponse(False, safe=False)
     current_version = conf.VERSION
     if latest_version and latest_version != current_version:
         return JsonResponse(True, safe=False)
@@ -143,5 +141,4 @@ def upgrade_available(_request: WSGIRequest) -> HttpResponse:
 
 
 def update_state() -> None:
-    """Sends an update event to all connected clients."""
     send_state(state_dict())

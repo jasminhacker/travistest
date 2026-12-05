@@ -1,3 +1,5 @@
+"""Shared test case helpers for music-provider integration tests."""
+
 import json
 import os
 from threading import Thread
@@ -12,6 +14,8 @@ from tests.raveberry_test import RaveberryTest
 
 
 class MusicTest(RaveberryTest):
+    """Provide playback-thread and local-library helpers for music tests."""
+
     def setUp(self):
         super().setUp()
 
@@ -25,8 +29,6 @@ class MusicTest(RaveberryTest):
         self.playback_thread = Thread(
             target=playback._loop  # pylint: disable=protected-access
         )
-        # TODO: there was (is?) an issue where skipping a test did not call tearDown,
-        # leaving this thread running.
         self.playback_thread.start()
 
     def tearDown(self):

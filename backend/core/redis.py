@@ -2,7 +2,7 @@
 
 import time
 from ast import literal_eval
-from typing import Any, Dict, List, Optional, Tuple, Union, Literal
+from typing import Any
 
 from django.conf import settings as conf
 from redis import Redis
@@ -11,8 +11,6 @@ from core.util import strtobool
 
 # locks:
 # mopidy_lock:  controlling mopidy api accesses
-
-DeviceInitialized = Literal
 
 # values:
 # maps key to default and type of value
@@ -44,7 +42,6 @@ connection = Redis(host=conf.REDIS_HOST, port=conf.REDIS_PORT, decode_responses=
 
 
 def start() -> None:
-    """Initializes the module by clearing all keys."""
     connection.delete("stop_playback_loop")
     connection.delete("playback_error")
     connection.delete("mopidy_lock")
@@ -52,7 +49,7 @@ def start() -> None:
     connection.delete("reconnect_now:set")
 
 
-def get(key: str) -> Union[bool, int, float, str, List, Dict, Tuple]:
+def get(key: str) -> bool | int | float | str | list | dict | tuple:
     """This method returns the value for the given :param key: from redis.
     Vaules of non-existing keys are set to their respective default value."""
     # values are stored as string in redis
@@ -61,15 +58,15 @@ def get(key: str) -> Union[bool, int, float, str, List, Dict, Tuple]:
     value = connection.get(key)
     if value is None:
         return default
-    if type(default) is bool:
+    if isinstance(default, bool):
         return strtobool(value)
-    if type(default) in (list, dict, tuple):
+    if isinstance(default, (list, dict, tuple)):
         # evaluate the stored literal
         return literal_eval(value)
     return type(default)(value)
 
 
-def put(key: str, value: Any, expire: Optional[float] = None) -> None:
+def put(key: str, value: Any, expire: float | None = None) -> None:
     """This method sets the value for the given :param key: to the given :param value:.
     If set, the key will expire after :param ex: seconds."""
     connection.set(key, str(value), ex=expire)
@@ -86,7 +83,6 @@ class Event:
         return connection.exists(self.key) > 0
 
     def wait(self, timeout: float | None = None) -> bool:
-        """Blocks until the event is set."""
         deadline = None if timeout is None else time.monotonic() + max(0, timeout)
         pubsub = connection.pubsub(ignore_subscribe_messages=True)
         try:
@@ -114,5 +110,5 @@ class Event:
         connection.publish(self.channel, "")
 
     def clear(self) -> None:
-        """Clear this Event, allowing threads to wait for it."""
+        """Clear this Event, making threads wait for it."""
         connection.delete(self.key)

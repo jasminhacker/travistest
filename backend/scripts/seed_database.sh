@@ -10,6 +10,7 @@ if [ -z "$ADMIN_PASSWORD" ]; then
 	echo "Do you have the .env in your directory?"
 fi
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
+MOD_PASSWORD="${MOD_PASSWORD:-mod}"
 
 echo "Performing migrations"
 python3 manage.py migrate --noinput

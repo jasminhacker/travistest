@@ -1,7 +1,7 @@
 """This module provides methods to access database settings."""
 
 from ast import literal_eval
-from typing import Union, Literal
+from typing import Literal
 
 from cachetools import TTLCache, cached
 
@@ -35,8 +35,9 @@ class Privileges:
     nobody = "Nobody"
 
 
-PlatformEnabled = Literal
-PlatformSuggestions = Literal
+# required typing stubs
+PlatformEnabled = Literal  # pylint: disable=invalid-name
+PlatformSuggestions = Literal  # pylint: disable=invalid-name
 
 # maps key to default and type of value
 defaults = {
@@ -102,7 +103,7 @@ cache: TTLCache = TTLCache(ttl=10, maxsize=128)
 
 
 @cached(cache)
-def get(key: str) -> Union[bool, int, float, str, tuple]:
+def get(key: str) -> bool | int | float | str | tuple:
     """This method returns the value for the given :param key:.
     Values of non-existing keys are set to their respective default value."""
     # values are stored as string in the database
@@ -111,21 +112,21 @@ def get(key: str) -> Union[bool, int, float, str, tuple]:
     value = models.Setting.objects.get_or_create(
         key=key, defaults={"value": str(default)}
     )[0].value
-    if type(default) is str:
-        return str(value)
-    if type(default) is int:
-        return int(value)
-    if type(default) is float:
-        return float(value)
-    if type(default) is bool:
+    if isinstance(default, bool):
         return strtobool(value)
-    if type(default) is tuple:
+    if isinstance(default, int):
+        return int(value)
+    if isinstance(default, float):
+        return float(value)
+    if isinstance(default, str):
+        return str(value)
+    if isinstance(default, tuple):
         # evaluate the stored literal
         return literal_eval(value)
     raise ValueError(f"{key} not defined")
 
 
-def put(key: str, value: Union[bool, int, float, str, tuple]) -> None:
+def put(key: str, value: bool | int | float | str | tuple) -> None:
     """This method sets the :param value: for the given :param key:."""
     default = defaults[key]
     setting = models.Setting.objects.get_or_create(

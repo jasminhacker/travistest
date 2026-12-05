@@ -5,7 +5,6 @@ import os
 import pathlib
 import subprocess
 import sys
-from typing import List
 
 from django.core.management.utils import get_random_secret_key
 
@@ -197,7 +196,7 @@ LOGOUT_REDIRECT_URL = "musiq"
 
 # Static files (CSS, JavaScript, Images)
 STATIC_FILES = os.path.join(BASE_DIR, "static")
-STATICFILES_DIRS: List[str] = [STATIC_FILES]
+STATICFILES_DIRS: list[str] = [STATIC_FILES]
 STATIC_URL = "/static/"
 
 if not os.path.exists(os.path.join(BASE_DIR, "static/admin")):

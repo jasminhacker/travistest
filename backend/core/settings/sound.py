@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import logging
-
 from django.core.handlers.wsgi import WSGIRequest
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 
@@ -17,11 +15,11 @@ from core.settings.settings import control
 @control
 def list_outputs(_request: WSGIRequest) -> JsonResponse:
     """Returns a list of all sound output devices currently available."""
-    fakesink = {"id": "fakesink", "name": "No playback"}
+    fake = {"id": "fake", "name": "No playback"}
     mopidy = {"id": "mopidy", "name": "Mopidy playback"}
     client = {"id": "client", "name": "Browser playback"}
 
-    sinks = [fakesink, client]
+    sinks = [fake, client]
     if redis.get("mopidy_available"):
         sinks.append(mopidy)
     if storage.get("spotify_enabled"):
@@ -49,24 +47,22 @@ def _set_output(output: str) -> HttpResponse:
         except SpotifyException:
             return HttpResponseBadRequest("Device not available")
         use_spotify_player = True
-    else:
-        logging.warning("Unknown sound output requested. Setting to fakesink.")
 
     if use_spotify_player:
         redis.put("active_player", "spotify")
-    elif not redis.get("mopidy_available"):
+    elif output == "mopidy":
+        redis.put("active_player", "mopidy")
+    elif output in ["client", "fake"]:
         redis.put("active_player", "fake")
     else:
-        redis.put("active_player", "mopidy")
+        return HttpResponseBadRequest("Invalid output selected")
 
-    return HttpResponse(
-        "Output was set. Restarting the current song might be necessary."
-    )
+    return HttpResponse(f"Output was set to {redis.get('active_player')}.")
 
 
 @control
 def set_output(request: WSGIRequest) -> HttpResponse:
-    """Sets the given device as default output device."""
+    """Sets the given device as output device."""
     output = request.POST.get("value")
     if not output:
         return HttpResponseBadRequest("No output selected")
@@ -86,7 +82,6 @@ def reconnect_player(_request: WSGIRequest) -> None:
 
 @control
 def delete_current_song(_request: WSGIRequest) -> HttpResponse:
-    """Force skips the current song by deleting it from the database."""
     try:
         current_song = CurrentSong.objects.get()
         current_song.delete()

@@ -2,7 +2,6 @@
 
 import logging
 import time
-from typing import List, Optional, Type
 
 from django.conf import settings
 from django.db import transaction
@@ -24,9 +23,7 @@ class PlaylistProvider(MusicProvider):
     """The base class for playlist providers."""
 
     @staticmethod
-    def create(
-        query: Optional[str] = None, key: Optional[int] = None
-    ) -> "PlaylistProvider":
+    def create(query: str | None = None, key: int | None = None) -> "PlaylistProvider":
         """Factory method to create a playlist provider.
         Both query and key need to be specified.
         Detects the type of provider needed and returns one of corresponding type."""
@@ -45,7 +42,7 @@ class PlaylistProvider(MusicProvider):
             raise ValueError from error
 
         playlist_type = song_utils.determine_playlist_type(archived_playlist)
-        provider_class: Optional[Type[PlaylistProvider]] = None
+        provider_class: type[PlaylistProvider] | None = None
         if playlist_type == "local":
             from core.musiq.local import LocalPlaylistProvider
 
@@ -74,15 +71,15 @@ class PlaylistProvider(MusicProvider):
         return provider
 
     @staticmethod
-    def get_id_from_external_url(url: str) -> Optional[str]:
+    def get_id_from_external_url(url: str) -> str | None:
         """Constructs and returns the external id based on the given url."""
         raise NotImplementedError()
 
-    def __init__(self, query: Optional[str], key: Optional[int]) -> None:
+    def __init__(self, query: str | None, key: int | None) -> None:
         super().__init__(query, key)
         self.ok_message = "queueing playlist"
-        self.title: Optional[str] = None
-        self.urls: List[str] = []
+        self.title: str | None = None
+        self.urls: list[str] = []
 
     def check_cached(self) -> bool:
         if self.key is not None:
@@ -100,7 +97,7 @@ class PlaylistProvider(MusicProvider):
         self.urls = [entry.url for entry in archived_playlist.entries.all()]
         return True
 
-    def search_id(self) -> Optional[str]:
+    def search_id(self) -> str | None:
         """Fetches the id of this playlist from the internet and returns it."""
         raise NotImplementedError()
 

@@ -70,7 +70,6 @@ celery -A core.tasks worker -O fair -c 6 &
 daphne --bind 0.0.0.0 --port 9000 main.asgi:application
 ```
 
-
 ## First Steps
 
 Search for a song start playing music!

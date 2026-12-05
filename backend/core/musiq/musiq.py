@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import ast
 import importlib
 import logging
-import os
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from django.conf import settings as conf
 from django.core.handlers.wsgi import WSGIRequest
 from django.forms.models import model_to_dict
 from django.http import HttpResponseBadRequest
@@ -33,13 +30,11 @@ if TYPE_CHECKING:
 
 
 def start() -> None:
-    """Initializes the required modules."""
-
     controller.start()
     playback.start()
 
 
-def enabled_platforms_by_priority() -> List[str]:
+def enabled_platforms_by_priority() -> list[str]:
     """Returns a list of all available platforms, ordered by priority."""
     # local music can only be searched explicitly by key and thus is last
     return [
@@ -51,10 +46,10 @@ def enabled_platforms_by_priority() -> List[str]:
 
 def get_providers(
     query: str,
-    key: Optional[int] = None,
+    key: int | None = None,
     playlist: bool = False,
-    preferred_platform: Optional[str] = None,
-) -> List[MusicProvider]:
+    preferred_platform: str | None = None,
+) -> list[MusicProvider]:
     """Returns a list of all available providers for the given query, ordered by priority.
     If a preferred platform is given, that provider will be first."""
 
@@ -75,7 +70,7 @@ def get_providers(
             # delete the key so the archived song for the different platform is disregarded
             key = None
 
-    providers: List[MusicProvider] = []
+    providers: list[MusicProvider] = []
     for platform in enabled_platforms_by_priority():
         module = importlib.import_module(f"core.musiq.{platform}")
         if playlist:
@@ -97,7 +92,22 @@ def get_providers(
     return providers
 
 
-def try_providers(session_key: str, providers: List[MusicProvider]) -> MusicProvider:
+def get_responsible_provider(
+    request: WSGIRequest,
+    query: str,
+    key: int | None,
+    playlist: bool,
+    platform: str | None,
+) -> MusicProvider:
+    providers = get_providers(query, key, playlist, platform)
+
+    provider = try_providers(request.session.session_key or "", providers)
+    if provider.error:
+        raise ProviderError(provider.error)
+    return provider
+
+
+def try_providers(session_key: str, providers: list[MusicProvider]) -> MusicProvider:
     """Goes through every given provider and tries to request its music.
     Returns the first provider that was successful with an empty error.
     If unsuccessful, return the last provider."""
@@ -125,7 +135,6 @@ def try_providers(session_key: str, providers: List[MusicProvider]) -> MusicProv
 
 @user_manager.tracked
 def request_music(request: WSGIRequest) -> HttpResponse:
-    """Endpoint to request music."""
     key_param = request.POST.get("key")
     query = request.POST.get("query")
     playlist = request.POST.get("playlist") == "true"
@@ -138,13 +147,9 @@ def request_music(request: WSGIRequest) -> HttpResponse:
         key = int(key_param)
 
     try:
-        providers = get_providers(query, key, playlist, platform)
+        provider = get_responsible_provider(request, query, key, playlist, platform)
     except ProviderError as error:
         return HttpResponseBadRequest(str(error))
-
-    provider = try_providers(request.session.session_key, providers)
-    if provider.error:
-        return HttpResponseBadRequest(provider.error)
 
     queue_key = None
     if not playlist:
@@ -167,7 +172,6 @@ def request_music(request: WSGIRequest) -> HttpResponse:
 
 
 def request_radio(request: WSGIRequest) -> HttpResponse:
-    """Endpoint to request radio for the current song."""
     try:
         current_song = CurrentSong.objects.get()
     except CurrentSong.DoesNotExist:
@@ -178,7 +182,6 @@ def request_radio(request: WSGIRequest) -> HttpResponse:
 
 @user_manager.tracked
 def index(request: WSGIRequest) -> HttpResponse:
-    """Renders the /musiq page."""
     from core import urls
 
     context = base.context(request)
@@ -217,10 +220,10 @@ def _add_color_indication(song_dict) -> None:
     song_dict["requesterVote"] = requester_vote
     song_dict["upvotes"] = []
     song_dict["downvotes"] = []
-    for user, amount in other_votes.items():
+    for user in other_votes:
         color = redis.connection.get(f"color:{user}")
 
-        amount = int(amount)
+        amount = int(other_votes[user])
         if amount > 0:
             song_dict["upvotes"].append(color)
         elif amount < 0:
@@ -228,11 +231,10 @@ def _add_color_indication(song_dict) -> None:
         # don't show neutral votes
 
 
-def state_dict() -> Dict[str, Any]:
-    """Extends the base state with musiq-specific information and returns it."""
+def state_dict() -> dict[str, Any]:
     state = base.state_dict()
 
-    musiq_state: Dict[str, Any] = {}
+    musiq_state: dict[str, Any] = {}
 
     musiq_state["paused"] = storage.get("paused")
     musiq_state["shuffle"] = storage.get("shuffle")
@@ -296,5 +298,4 @@ def state_dict() -> Dict[str, Any]:
 
 
 def update_state() -> None:
-    """Sends an update event to all connected clients."""
     send_state(state_dict())

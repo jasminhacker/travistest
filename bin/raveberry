@@ -8,8 +8,6 @@ import sys
 import argparse
 import pathlib
 import importlib.util
-from typing import Optional, Tuple, Dict, Any
-
 import dotenv
 
 
@@ -27,13 +25,13 @@ class Raveberry:
             self.module_directory = None
 
         self.local_directory = str(pathlib.Path(__file__).parent.parent / "backend")
-        self.directory: Optional[str] = None
-        self.module_used: Optional[bool] = None
+        self.directory: str | None = None
+        self.module_used: bool | None = None
 
     def main(self) -> None:
-        """Parses the commandline and executes the corresponding method."""
-
         class NoIndentFormatter(argparse.RawTextHelpFormatter):
+            """Keep the text for the positional argument help unindented."""
+
             def _format_action(self, action):
                 original = self._max_help_position
                 try:
@@ -69,7 +67,10 @@ class Raveberry:
         parser.add_argument(
             "--skip-seeding",
             action="store_true",
-            help="don't seed the database with default configuration (do not use this the first run)",
+            help=(
+                "don't seed the database with default configuration "
+                "(do not use this the first run)"
+            ),
         )
         parser.add_argument(
             "--seed-only",
@@ -121,7 +122,7 @@ celery       equal to raveberry run --prod --nomopidy --postgres --celery run"""
             if args.env != "./.env":
                 sys.exit(1)
             else:
-                print(f"copying .env.example")
+                print("copying .env.example")
                 shutil.copy(
                     pathlib.Path(self.directory) / "config" / ".env.example", args.env
                 )
@@ -147,18 +148,11 @@ celery       equal to raveberry run --prod --nomopidy --postgres --celery run"""
             args.postgres = True
             args.celery = True
 
-        self.run_server(
-            args.skip_seeding,
-            args.seed_only,
-            args.prod,
-            args.nomopidy,
-            args.postgres,
-            args.celery,
-        )
+        self.run_server(args)
 
     def version(self) -> str:
         """Returns the version of the used Raveberry instance.
-        Distinguishes between system, user and local instance."""
+        Distinguishes between pypi and local instance."""
         with open("VERSION", encoding="utf-8") as version_file:
             version = version_file.read().strip()
         if self.module_used:
@@ -170,16 +164,7 @@ celery       equal to raveberry run --prod --nomopidy --postgres --celery run"""
             version += " (local)"
         return version
 
-    def run_server(
-        self,
-        skip_seeding: bool,
-        seed_only: bool,
-        prod: bool,
-        nomopidy: bool,
-        postgres: bool,
-        celery: bool,
-    ) -> None:
-        """Run Raveberry."""
+    def run_server(self, args: argparse.Namespace) -> None:
         spec = importlib.util.find_spec("django")
         if spec is None:
             print("Please install required dependencies:")
@@ -187,84 +172,18 @@ celery       equal to raveberry run --prod --nomopidy --postgres --celery run"""
             sys.exit(1)
 
         required_packages = [("ffmpeg", "ffmpeg")]
-        if not nomopidy:
+        if not args.nomopidy:
             required_packages += [("mopidy", "mopidy")]
         self.check_packages(required_packages)
 
-        env = {}
-        # bin/raveberry defaults to a debug server by explicitly setting the env variables
-        # the manage.py runserver without env variables defaults to a prod server
-        if not prod:
-            env["DJANGO_DEBUG"] = "1"
-        if not postgres:
-            env["SQLITE"] = "1"
-        if not celery:
-            env["DJANGO_NO_CELERY"] = "1"
-
-        if not skip_seeding:
-            if postgres:
-                if "POSTGRES_HOST" not in os.environ:
-                    os.environ["PGHOST"] = "localhost"
-                try:
-                    subprocess.check_call(
-                        "psql -h localhost -U raveberry -d raveberry -c ".split()
-                        + ["select 1;"],
-                        stdout=subprocess.DEVNULL,
-                        env={"PGPASSWORD": "raveberry", **os.environ},
-                    )
-                except subprocess.CalledProcessError:
-                    print("user raveberry has no postgres access. run:")
-                    print(
-                        "  sudo -u postgres psql -c \"CREATE ROLE raveberry WITH LOGIN PASSWORD 'raveberry';\" "
-                    )
-                    print(
-                        '  sudo -u postgres psql -c "CREATE DATABASE raveberry OWNER raveberry;"'
-                    )
-                    sys.exit(1)
-            try:
-                subprocess.check_call(
-                    ["/bin/bash", "scripts/seed_database.sh"],
-                    env={**env, **os.environ},
-                )
-            except subprocess.CalledProcessError:
-                sys.exit(1)
-        if seed_only:
+        env = self._server_environment(args)
+        if not args.skip_seeding:
+            self._seed_database(args.postgres, env)
+        if args.seed_only:
             sys.exit(0)
 
-        mopidy_process: Optional[subprocess.Popen] = None
-        if not nomopidy:
-            try:
-                subprocess.check_call("pgrep mopidy".split(), stdout=subprocess.DEVNULL)
-                print("mopidy already running")
-            except subprocess.CalledProcessError:
-                print("mopidy not yet running, waiting for it to come up...")
-                mopidy_process = (
-                    subprocess.Popen(  # pylint: disable=consider-using-with
-                        ["mopidy"], stderr=subprocess.PIPE, text=True
-                    )
-                )
-                # wait until mopidy started its server
-                assert mopidy_process.stderr
-                for line in mopidy_process.stderr:
-                    line = line.strip()
-                    print(line)
-                    if "HTTP server running" in line:
-                        break
-        celery_process: Optional[subprocess.Popen] = None
-        if celery:
-            try:
-                subprocess.check_call(
-                    ["pgrep", "-f", "celery -A core.tasks"], stdout=subprocess.DEVNULL
-                )
-            except subprocess.CalledProcessError:
-                celery_process = (
-                    subprocess.Popen(  # pylint: disable=consider-using-with
-                        "python3 manage.py startcelery".split(),
-                        env={**env, **os.environ},
-                        stdin=subprocess.DEVNULL,
-                    )
-                )
-
+        mopidy_process = self._start_mopidy(args.nomopidy)
+        celery_process = self._start_celery(args.celery, env)
         try:
             subprocess.call(
                 "python3 manage.py runserver 0:8080".split(),
@@ -279,8 +198,93 @@ celery       equal to raveberry run --prod --nomopidy --postgres --celery run"""
                 subprocess.call(["pkill", "-9", "-f", "celery -A core.tasks"])
 
     @staticmethod
+    def _server_environment(args: argparse.Namespace) -> dict[str, str]:
+        env: dict[str, str] = {}
+        # bin/raveberry defaults to a debug server by explicitly setting the env variables
+        # the manage.py runserver without env variables defaults to a prod server
+        if not args.prod:
+            env["DJANGO_DEBUG"] = "1"
+        if not args.postgres:
+            env["SQLITE"] = "1"
+        if not args.celery:
+            env["DJANGO_NO_CELERY"] = "1"
+        return env
+
+    @staticmethod
+    def _seed_database(postgres: bool, env: dict[str, str]) -> None:
+        if postgres:
+            if "POSTGRES_HOST" not in os.environ:
+                os.environ["PGHOST"] = "localhost"
+            try:
+                subprocess.check_call(
+                    "psql -h localhost -U raveberry -d raveberry -c ".split()
+                    + ["select 1;"],
+                    stdout=subprocess.DEVNULL,
+                    env={"PGPASSWORD": "raveberry", **os.environ},
+                )
+            except subprocess.CalledProcessError:
+                print("user raveberry has no postgres access. run:")
+                print(
+                    "  sudo -u postgres psql -c "
+                    "\"CREATE ROLE raveberry WITH LOGIN PASSWORD 'raveberry';\""
+                )
+                print(
+                    '  sudo -u postgres psql -c "CREATE DATABASE raveberry OWNER raveberry;"'
+                )
+                sys.exit(1)
+        try:
+            subprocess.check_call(
+                ["/bin/bash", "scripts/seed_database.sh"],
+                env={**env, **os.environ},
+            )
+        except subprocess.CalledProcessError:
+            sys.exit(1)
+
+    @staticmethod
+    def _start_mopidy(nomopidy: bool) -> subprocess.Popen | None:
+        """Start Mopidy when requested and not already running."""
+        if nomopidy:
+            return None
+        try:
+            subprocess.check_call("pgrep mopidy".split(), stdout=subprocess.DEVNULL)
+            print("mopidy already running")
+            return None
+        except subprocess.CalledProcessError:
+            print("mopidy not yet running, waiting for it to come up...")
+            # The process needs to be accessed later outside of this function,
+            # so we cannot use a context manager here.
+            # pylint: disable=consider-using-with
+            mopidy_process = subprocess.Popen(
+                ["mopidy"], stderr=subprocess.PIPE, text=True
+            )
+            # wait until mopidy started its server
+            assert mopidy_process.stderr
+            for line in mopidy_process.stderr:
+                line = line.strip()
+                print(line)
+                if "HTTP server running" in line:
+                    break
+            return mopidy_process
+
+    @staticmethod
+    def _start_celery(celery: bool, env: dict[str, str]) -> subprocess.Popen | None:
+        """Start the Celery worker when requested and not already running."""
+        if not celery:
+            return None
+        try:
+            subprocess.check_call(
+                ["pgrep", "-f", "celery -A core.tasks"], stdout=subprocess.DEVNULL
+            )
+            return None
+        except subprocess.CalledProcessError:
+            return subprocess.Popen(
+                "python3 manage.py startcelery".split(),
+                env={**env, **os.environ},
+                stdin=subprocess.DEVNULL,
+            )
+
+    @staticmethod
     def check_packages(required_packages) -> None:
-        """Prepare the userspace version of Raveberry."""
         missing_packages = []
         for executable, package_name in required_packages:
             if not shutil.which(executable):

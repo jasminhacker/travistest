@@ -45,7 +45,7 @@ class SpotifyPlayer(player.Player):
                     return True
         return False
 
-    def start_song(self, song, catch_up: float):
+    def start_song(self, song, catch_up: float | None):
         if song_utils.determine_url_type(song.external_url) != "spotify":
             logging.warning("tried to play non-spotify song with spotify player")
             raise PlaybackError("Not a Spotify song")
@@ -63,8 +63,8 @@ class SpotifyPlayer(player.Player):
             SpotifyException,
             SpotifyOauthError,
             requests.exceptions.ConnectionError,
-        ):
-            raise PlaybackError("Spotify API error")
+        ) as e:
+            raise PlaybackError("Spotify API error") from e
 
 
 def restart() -> None:
@@ -104,7 +104,10 @@ def skip() -> None:
 
 
 def set_volume(volume) -> None:
-    with spotify_api():
-        logging.error("trying to set volume")
-        Spotify.api.volume(round(volume * 100))
-        logging.error("finished to set volume")
+    try:
+        with spotify_api(reraise=True):
+            Spotify.api.volume(round(volume * 100))
+    except SpotifyException as e:
+        # Volume can't be set on all devices. Don't classify this as a playback error
+        player.set_playback_error(False)
+        raise PlaybackError("Can't set volume on this device") from e

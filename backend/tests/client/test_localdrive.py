@@ -1,3 +1,5 @@
+"""Integration tests for the local music library provider."""
+
 import json
 
 from django.urls import reverse
@@ -6,9 +8,13 @@ from tests.music_test import MusicTest
 
 
 class LocaldriveTests(MusicTest):
+    """Test interfacing with local music."""
+
     def setUp(self) -> None:
         super().setUp()
         self._setup_test_library()
+        self.brahms = "local_library/brahms/"
+        self.other = "local_library/other/"
 
     def test_suggested_song(self) -> None:
         suggestion = json.loads(
@@ -22,7 +28,7 @@ class LocaldriveTests(MusicTest):
         current_song = state["musiq"]["currentSong"]
         self.assertEqual(
             current_song["externalUrl"],
-            "local_library/other/Giovanni_Giuseppe_Cambini_-_Quintet_No._2_in_D_minor,_movement_3.ogg",
+            f"{self.other}Giovanni_Giuseppe_Cambini_-_Quintet_No._2_in_D_minor,_movement_3.ogg",
         )
         self.assertAlmostEqual(current_song["duration"], 234, delta=1)
         self.assertEqual(
@@ -35,23 +41,23 @@ class LocaldriveTests(MusicTest):
         state = self._add_local_playlist()
         self.assertEqual(
             state["musiq"]["currentSong"]["externalUrl"],
-            "local_library/other/Giovanni_Giuseppe_Cambini_-_Quintet_No._2_in_D_minor,_movement_3.ogg",
+            f"{self.other}Giovanni_Giuseppe_Cambini_-_Quintet_No._2_in_D_minor,_movement_3.ogg",
         )
         self.assertEqual(
             state["musiq"]["songQueue"][0]["externalUrl"],
-            "local_library/other/Ludwig_van_Beethoven_-_Symphonie_5_c-moll_-_3._Allegro-Fugue_only.ogg",
+            f"{self.other}Ludwig_van_Beethoven_-_Symphonie_5_c-moll_-_3._Allegro-Fugue_only.ogg",
         )
         self.assertEqual(
             state["musiq"]["songQueue"][1]["externalUrl"],
-            "local_library/other/Pietro_Mascagni_-_Cavalleria_Rusticana_-_Intermezzo_Sinfonico.ogg",
+            f"{self.other}Pietro_Mascagni_-_Cavalleria_Rusticana_-_Intermezzo_Sinfonico.ogg",
         )
         self.assertEqual(
             state["musiq"]["songQueue"][2]["externalUrl"],
-            "local_library/brahms/Johannes_Brahms_-_Ungarischer_Tanz_5_g-moll.ogg",
+            f"{self.brahms}Johannes_Brahms_-_Ungarischer_Tanz_5_g-moll.ogg",
         )
         self.assertEqual(
             state["musiq"]["songQueue"][3]["externalUrl"],
-            "local_library/brahms/Johannes_Brahms_-_Ungarischer_Tanz_6_D-Dur.ogg",
+            f"{self.brahms}Johannes_Brahms_-_Ungarischer_Tanz_6_D-Dur.ogg",
         )
 
     def test_autoplay(self) -> None:

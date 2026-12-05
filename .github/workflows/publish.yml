@@ -18,7 +18,7 @@ jobs:
       - run: pip install -r backend/requirements/frontend_build.txt
       - run: cd frontend && npm install
       - run: cd frontend && npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: frontend-files
           path: |

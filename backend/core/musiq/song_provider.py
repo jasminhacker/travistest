@@ -2,7 +2,7 @@
 
 import datetime
 import logging
-from typing import Optional, Type, List, Dict, Callable, Tuple
+from collections.abc import Callable
 
 from django.db import transaction
 from django.db.models.expressions import F
@@ -33,9 +33,9 @@ class SongProvider(MusicProvider):
 
     @staticmethod
     def create(
-        query: Optional[str] = None,
-        key: Optional[int] = None,
-        external_url: Optional[str] = None,
+        query: str | None = None,
+        key: int | None = None,
+        external_url: str | None = None,
     ) -> "SongProvider":
         """Factory method to create a song provider.
         Either (query and key) or external url need to be specified.
@@ -56,7 +56,7 @@ class SongProvider(MusicProvider):
             raise ValueError(
                 "external_url was provided and could not be inferred from remaining attributes."
             )
-        provider_class: Optional[Type[SongProvider]] = None
+        provider_class: type[SongProvider] | None = None
         url_type = song_utils.determine_url_type(external_url)
         if url_type == "local":
             from core.musiq.local import LocalSongProvider
@@ -81,11 +81,11 @@ class SongProvider(MusicProvider):
         provider = provider_class(query, key)
         return provider
 
-    def __init__(self, query: Optional[str], key: Optional[int]) -> None:
+    def __init__(self, query: str | None, key: int | None) -> None:
         super().__init__(query, key)
         self.id = self.extract_id()
         self.ok_message = "song queued"
-        self.queued_song: Optional[QueuedSong] = None
+        self.queued_song: QueuedSong | None = None
         self.metadata: "Metadata" = {}
 
         if query:
@@ -95,7 +95,7 @@ class SongProvider(MusicProvider):
                     f"Tried to create a {self.type} provider with: {query}"
                 )
 
-    def get_internal_url(self) -> str:
+    def _get_internal_url(self) -> str:
         """Returns the internal url based on this object's id."""
         raise NotImplementedError()
 
@@ -103,7 +103,7 @@ class SongProvider(MusicProvider):
         """Returns the external url based on this object's id."""
         raise NotImplementedError()
 
-    def extract_id(self) -> Optional[str]:
+    def extract_id(self) -> str | None:
         """Tries to extract the id from the given query.
         Returns the id if possible, otherwise None"""
         if self.key is not None:
@@ -114,7 +114,7 @@ class SongProvider(MusicProvider):
                 return None
         if self.query is not None:
             url_type = song_utils.determine_url_type(self.query)
-            provider_class: Optional[Type[SongProvider]] = None
+            provider_class: type[SongProvider] | None = None
             if url_type == "local":
                 from core.musiq.local import LocalSongProvider
 
@@ -166,8 +166,7 @@ class SongProvider(MusicProvider):
     def check_cached(self) -> bool:
         return False
 
-    def check_not_too_large(self, size: Optional[float]) -> bool:
-        """Returns whether the the given size is small enough in order for the song to be played."""
+    def check_not_too_large(self, size: float | None) -> bool:
         max_size = storage.get("max_download_size") * 1024 * 1024
         if (
             max_size != 0
@@ -204,7 +203,7 @@ class SongProvider(MusicProvider):
         if get_metadata_from_fs:
             metadata = song_utils.get_metadata(path)
 
-        metadata["internal_url"] = self.get_internal_url()
+        metadata["internal_url"] = self._get_internal_url()
         metadata["external_url"] = self.get_external_url()
         metadata["stream_url"] = None
         if not metadata["title"]:
@@ -215,9 +214,8 @@ class SongProvider(MusicProvider):
         return metadata
 
     def first_unfiltered_item(
-        self, items: List[Dict], get_title_and_artist: Callable[[Dict], Tuple[str, str]]
-    ) -> Optional[Dict]:
-        """Returns the first item in the given list that is not filtered."""
+        self, items: list[dict], get_title_and_artist: Callable[[dict], tuple[str, str]]
+    ) -> dict | None:
         if not items:
             self.error = "No search results"
             return None
@@ -235,7 +233,6 @@ class SongProvider(MusicProvider):
         raise NotImplementedError
 
     def get_metadata(self) -> "Metadata":
-        """Returns a dictionary of this song's metadata."""
         if not self.metadata:
             self.gather_metadata()
         return self.metadata

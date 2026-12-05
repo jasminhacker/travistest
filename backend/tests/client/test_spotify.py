@@ -1,3 +1,5 @@
+"""Integration tests for the Spotify music provider."""
+
 import json
 import os
 
@@ -8,9 +10,12 @@ from tests.music_test import MusicTest
 
 
 class SpotifyTests(MusicTest):
+    """Test interfacing with Spotify."""
+
     def setUp(self) -> None:
         try:
-            # copy these from the instance where you signed in at http://localhost:8080/admin/core/setting
+            # copy these from the instance where you signed in at
+            # http://localhost:8080/admin/core/setting
             # set -a  # automatically export all variables
             # source .env
             # set +a

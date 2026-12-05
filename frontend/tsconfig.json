@@ -6,7 +6,7 @@
 		"module": "esnext",
 		"moduleResolution": "bundler",
 		"allowSyntheticDefaultImports": true,
-		"strict": false,
+		"strict": true,
 		"lib": [
 			"dom",
 			"es2021"
@@ -14,7 +14,7 @@
 		"paths": {
 			"@src/*": ["./ts/*"]
 		},
-		"types": ["jquery", "node"]
+		"types": ["jest", "node"]
 	},
 	"include": ["./ts/**/*"]
 }

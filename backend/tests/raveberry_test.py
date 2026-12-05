@@ -1,3 +1,5 @@
+"""Common Django test case setup for the Raveberry application."""
+
 import json
 import logging
 import time
@@ -13,6 +15,8 @@ from tests import util
 
 
 class RaveberryTest(TransactionTestCase):
+    """Set up the test worker, client, and Redis state."""
+
     celery_worker: Any
 
     @classmethod

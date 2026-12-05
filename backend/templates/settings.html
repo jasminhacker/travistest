@@ -26,7 +26,7 @@
 		</li>
 		<li class="list-group-item list-item">
 			<span class="description">Interactivity (how much normal users can influence the queue)</span>
-			<select class="form-control" id="interactivity">
+			<select class="form-select" id="interactivity">
 				{% for name,description in interactivities.items %}
 				<option data-name="{{name}}">{{ description }}</option>
 				{% endfor %}
@@ -34,7 +34,7 @@
 		</li>
 		<li class="list-group-item list-item">
 			<span class="description">Voting behavior is visible to</span>
-			<select class="form-control" id="color-indication">
+			<select class="form-select" id="color-indication">
 				{% for name,description in privileges.items %}
 					<option data-name="{{name}}">{{ description }}</option>
 				{% endfor %}
@@ -56,7 +56,7 @@
 		</li>
 		<li class="list-group-item list-item">
 			<span class="description">Fraud prevention method</span>
-			<select class="form-control" id="fraud-prevention">
+			<select class="form-select" id="fraud-prevention">
 				{% for name,description in fraud_preventions.items %}
 					<option data-name="{{name}}">{{ description }}</option>
 				{% endfor %}
@@ -218,9 +218,6 @@
 		<li class="list-group-item list-item">
 		<span class="description">
 			Client ID
-			<a href="https://devportal.jamendo.com/admin/applications" data-toggle="tooltip" target="_blank" rel="noopener" title="Click here to get a client id">
-				<i class="fas fa-question-circle"></i>
-			</a>
 		</span>
 			<input id="jamendo-client-id"/>
 		</li>
@@ -236,7 +233,7 @@
 		</li>
 		<li class="list-group-item list-item">
 			<span class="description">Output</span>
-			<select class="form-control" id="output">
+			<select class="form-select" id="output">
 			</select>
 		</li>
 		<li class="list-group-item list-item">
@@ -268,7 +265,8 @@
 		</li>
 		<li class="list-group-item list-item">
 			<span class="description">Local library absolute path</span>
-			<input id="library-path" value="{{ local_library }}" autocomplete="off"/>
+			<input id="library-path" value="{{ local_library }}" list="library-path-options"/>
+			<datalist id="library-path-options"></datalist>
 		</li>
 		<li class="list-group-item list-item centered">
 			<button class="btn" id="scan-library">Scan folder</button>
@@ -366,7 +364,7 @@
 		</li>
 		<li class="list-group-item list-item">
 			<span class="description">Update information policy</span>
-			<select id="update-information-policy">
+			<select class="form-select" id="update-information-policy">
 				<option value="yes">Remind me</option>
 				<option value="no">Don't remind me</option>
 			</select>
@@ -377,7 +375,7 @@
 		</li>
 	</ul>
 
-	<div id="changelog-modal" class="modal fade" role="dialog">
+	<div id="changelog-modal" class="modal fade" tabindex="-1" role="dialog">
 		<div class="modal-dialog">
 			<div class="modal-content">
 				<div id="changelog">

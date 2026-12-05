@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import subprocess
 from typing import cast
 
 from django.core.handlers.wsgi import WSGIRequest
@@ -12,7 +11,7 @@ from django.http import HttpResponse, HttpResponseBadRequest
 
 from django.conf import settings as conf
 from core import redis
-from core.settings import library, storage, system
+from core.settings import library, storage
 from core.settings.settings import control
 from core.settings.storage import PlatformEnabled
 from core.util import extract_value, strtobool
@@ -42,8 +41,7 @@ def start() -> None:
     local_enabled = os.path.islink(library.get_library_path())
     storage.put("local_enabled", local_enabled)
 
-    # in the docker container all dependencies are installed
-    # TODO: was this an issue in docker?
+    # Check optional providers at runtime so installations can omit their dependencies.
     youtube_available = importlib.util.find_spec("yt_dlp") is not None
     redis.put("youtube_available", youtube_available)
     if not youtube_available:
@@ -90,33 +88,32 @@ def _set_extension_enabled(extension, enabled) -> HttpResponse:
 
 @control
 def set_spotify_enabled(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables spotify to be used as a song provider.
-    Makes sure mopidy has correct spotify configuration."""
+    """Enables or disables spotify to be used as a song provider."""
     value, _ = extract_value(request.POST)
     mopidy_response = _set_extension_enabled("spotify", strtobool(value))
 
     if not strtobool(value):
         return mopidy_response
-    else:
-        # Check whether Spotify device authorization works
-        from core.musiq.spotify import Spotify
-        from spotipy.oauth2 import SpotifyOauthError
 
-        try:
-            api = Spotify.api
-            api.devices()
-        except SpotifyOauthError as e:
-            message = e.error_description or e
-            login_successful = False
-        else:
-            message = "Login successful"
-            login_successful = True
-        if type(mopidy_response) is HttpResponseBadRequest and not login_successful:
-            return HttpResponseBadRequest(message)
-        else:
-            # enable spotify if at least one option works
-            storage.put(cast(PlatformEnabled, f"spotify_enabled"), True)
-            return HttpResponse(message)
+    # Check whether Spotify device authorization works
+    from core.musiq.spotify import Spotify
+    from spotipy.oauth2 import SpotifyOauthError
+
+    try:
+        api = Spotify.api
+        api.devices()
+    except SpotifyOauthError as e:
+        message = e.error_description or e
+        login_successful = False
+    else:
+        message = "Login successful"
+        login_successful = True
+    if not login_successful:
+        return HttpResponseBadRequest(message)
+
+    # enable spotify if at least one option works
+    storage.put(cast(PlatformEnabled, "spotify_enabled"), True)
+    return HttpResponse(message)
 
 
 @control
@@ -129,7 +126,6 @@ def set_spotify_suggestions(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_spotify_credentials(request: WSGIRequest) -> HttpResponse:
-    """Update spotify credentials."""
     client_id = request.POST.get("client_id")
     client_secret = request.POST.get("client_secret")
     redirect_uri = request.POST.get("redirect_uri")
@@ -151,8 +147,7 @@ def set_spotify_credentials(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_jamendo_enabled(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables jamendo to be used as a song provider.
-    Makes sure mopidy has correct jamendo configuration."""
+    """Enables or disables jamendo to be used as a song provider."""
     value, _ = extract_value(request.POST)
     return _set_extension_enabled("jamendo", strtobool(value))
 
@@ -167,7 +162,6 @@ def set_jamendo_suggestions(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_jamendo_credentials(request: WSGIRequest) -> HttpResponse:
-    """Update jamendo credentials."""
     client_id = request.POST.get("client_id")
 
     if not client_id:

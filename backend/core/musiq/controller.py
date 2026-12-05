@@ -46,14 +46,12 @@ def control(func: Callable) -> Callable:
 
 
 def start() -> None:
-    """Initializes this module by restoring the volume."""
     volume = storage.get("volume")
     _set_volume(volume)
 
 
 @control
 def restart(_request: WSGIRequest) -> None:
-    """Restarts the current song from the beginning."""
     player.restart()
     try:
         current_song = models.CurrentSong.objects.get()
@@ -65,7 +63,6 @@ def restart(_request: WSGIRequest) -> None:
 
 @control
 def seek_backward(_request: WSGIRequest) -> None:
-    """Jumps back in the current song."""
     player.seek_backward(SEEK_DISTANCE)
     try:
         current_song = models.CurrentSong.objects.get()
@@ -79,8 +76,6 @@ def seek_backward(_request: WSGIRequest) -> None:
 
 @control
 def play(_request: WSGIRequest) -> None:
-    """Resumes the current song if it is paused.
-    No-op if already playing."""
     player.play()
     try:
         # move the creation timestamp into the future for the duration of the pause
@@ -97,7 +92,7 @@ def play(_request: WSGIRequest) -> None:
     redis.put("paused", False)
 
 
-def _pause() -> None:
+def pause_playback() -> None:
     player.pause()
     if redis.get("paused"):
         return
@@ -113,14 +108,11 @@ def _pause() -> None:
 
 @control
 def pause(_request: WSGIRequest) -> None:
-    """Pauses the current song if it is playing.
-    No-op if already paused."""
-    _pause()
+    pause_playback()
 
 
 @control
 def seek_forward(_request: WSGIRequest) -> None:
-    """Jumps forward in the current song."""
     player.seek_forward(SEEK_DISTANCE)
     try:
         current_song = models.CurrentSong.objects.get()
@@ -131,20 +123,15 @@ def seek_forward(_request: WSGIRequest) -> None:
 
 
 def _skip() -> None:
-    player.skip()
     try:
         current_song = models.CurrentSong.objects.get()
-        current_song.created = timezone.now() - datetime.timedelta(
-            seconds=current_song.duration
-        )
-        current_song.save()
+        current_song.delete()
     except models.CurrentSong.DoesNotExist:
         pass
 
 
 @control
 def skip(_request: WSGIRequest) -> None:
-    """Skips the current song and continues with the next one."""
     _skip()
 
 
@@ -175,7 +162,7 @@ def set_autoplay(request: WSGIRequest) -> None:
     playback.handle_autoplay()
 
 
-def _set_volume(volume) -> None:
+def _set_volume(volume) -> bool:
     try:
         # Try to set the volume via the pulse server.
         # This is faster and does not impact visualization
@@ -186,24 +173,25 @@ def _set_volume(volume) -> None:
         )
     except (FileNotFoundError, subprocess.CalledProcessError):
         # pulse is not installed or there is no server running.
-        # TODO: why does this hang with spotipy?
-        # it can't change the volume on the phone, but it should simply raise an error which gets catched and then move on
-        player.set_volume(volume)
+        try:
+            player.set_volume(volume)
+        except playback.PlaybackError:
+            return False
+    return True
 
 
 @control
 def set_volume(request: WSGIRequest) -> HttpResponse:
-    """Sets the playback volume.
-    value has to be a float between 0 and 1."""
+    """Sets the playback volume to a float value between 0 and 1."""
     volume, response = extract_value(request.POST)
-    _set_volume(float(volume))
+    if not volume or not _set_volume(float(volume)):
+        return HttpResponseBadRequest("Could not set volume")
     storage.put("volume", float(volume))
     return response
 
 
 @control
 def shuffle_all(request: WSGIRequest) -> HttpResponse:
-    """Shuffles the queue. Only admin is permitted to do this."""
     if not user_manager.is_admin(request.user):
         return HttpResponseForbidden()
     playback.queue.shuffle()
@@ -212,7 +200,6 @@ def shuffle_all(request: WSGIRequest) -> HttpResponse:
 
 @control
 def remove_all(request: WSGIRequest) -> HttpResponse:
-    """Empties the queue. Only admin is permitted to do this."""
     if not user_manager.is_admin(request.user):
         return HttpResponseForbidden()
     with transaction.atomic():
@@ -298,12 +285,8 @@ def vote(request: WSGIRequest) -> HttpResponse:
     models.CurrentSong.objects.filter(queue_key=key).update(votes=F("votes") + amount)
     try:
         current_song = models.CurrentSong.objects.get()
-        if (
-            current_song.queue_key == key
-            and current_song.votes
-            <= -storage.get(  # pylint: disable=invalid-unary-operand-type
-                "downvotes_to_kick"
-            )
+        if current_song.queue_key == key and current_song.votes <= -storage.get(
+            "downvotes_to_kick"
         ):
             _skip()
     except models.CurrentSong.DoesNotExist:
@@ -312,7 +295,7 @@ def vote(request: WSGIRequest) -> HttpResponse:
     removed = playback.queue.vote(
         key,
         amount,
-        -storage.get("downvotes_to_kick"),  # pylint: disable=invalid-unary-operand-type
+        -storage.get("downvotes_to_kick"),
     )
     # if we removed a song by voting, and it was added by autoplay,
     # we want it to be the new basis for autoplay

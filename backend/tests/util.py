@@ -1,3 +1,5 @@
+"""Shared helpers for the test suite."""
+
 import os
 import pathlib
 import urllib.request

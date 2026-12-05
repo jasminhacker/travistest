@@ -1,9 +1,8 @@
 """This module interfaces with mopidy."""
 
 import logging
-import urllib.parse
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from collections.abc import Iterator
 from threading import Event
 
 import requests
@@ -14,7 +13,6 @@ from mopidyapi.exceptions import MopidyError
 
 from core import redis
 from core.musiq.playback import PlaybackError
-from core.settings import storage
 from core.musiq import player
 
 # this lock is released when restarting mopidy (which happens in another Thread)
@@ -36,7 +34,7 @@ def mopidy_command(important: bool = False) -> Iterator[bool]:
             # mopidy command
     :param important: If True, wait until the lock is released.
     If not, return 'False' after a timeout."""
-    timeout: Optional[int] = 3
+    timeout: int | None = 3
     if important:
         timeout = None
     if mopidy_lock.acquire(blocking_timeout=timeout):
@@ -74,7 +72,6 @@ class MopidyPlayer(player.Player):
             self.playback_started.set()
 
     def reconnect(self) -> bool:
-        global PLAYER
         try:
             PLAYER.playback.get_state()
             return True
@@ -84,7 +81,7 @@ class MopidyPlayer(player.Player):
         ):
             return False
 
-    def start_song(self, song, catch_up: float):
+    def start_song(self, song, catch_up: float | None):
         with mopidy_command(important=True):
             # after a restart consume may be set to False again, so make sure it is on
             PLAYER.tracklist.clear()
@@ -121,7 +118,7 @@ class MopidyPlayer(player.Player):
                 PLAYER.playback.get_time_position()
                 PLAYER.mixer.set_volume(volume)
 
-    def has_error(self, previous_error: bool) -> bool:
+    def has_error(self) -> bool:
         with mopidy_command() as allowed:
             if allowed:
                 try:

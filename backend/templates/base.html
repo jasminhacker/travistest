@@ -27,9 +27,6 @@
             const COLOR_INDICATION = {% if color_indication %}true{% else %}false{% endif %};
 			const ADMIN = {% if is_admin %}true{% else %}false{% endif %};
 			const CONTROLS_ENABLED = {% if controls_enabled %}true{% else %}false{% endif %};
-            // Popper is only used for dropdowns and tooltips, neither of which is used
-            // https://getbootstrap.com/docs/5.0/getting-started/introduction/
-			const Popper = function(){}
 			{% block js %}
 			{% endblock %}
 		</script>
@@ -39,22 +36,22 @@
 		<link id="favicon" rel="shortcut icon" href="{% static "raveberry.svg" %}"/>
 	</head>
 	<body>
-		<div id="disconnected-banner" class="information-banner">
+		<div id="disconnected-banner" class="information-banner collapse">
 			<i class="fas fa-exclamation-circle"></i>
 			disconnected, trying to reconnect...
 		</div>
-		<div id="reconnected-banner" class="information-banner">
+		<div id="reconnected-banner" class="information-banner collapse">
 			<i class="fas fa-check-circle"></i>
 			reconnected!
 		</div>
-		<div id="update-banner" class="information-banner">
+		<div id="update-banner" class="information-banner collapse">
 			<i class="fas fa-info-circle"></i>
 			New update available! <br/>
 			<div id="update-banner-buttons">
 				<span id="goto-update">show me</span> <span id="remind-updates">remind me later</span> <span id="ignore-updates">don't ask again</span>
 			</div>
 		</div>
-		<div id="fraud-banner" class="information-banner">
+		<div id="fraud-banner" class="information-banner collapse">
 			<i class="fas fa-info-circle"></i>
 			Possible fraud detected! Consider enabling fraud prevention in <a href="{% url 'settings' %}">settings</a> <br/>
 		</div>
@@ -75,7 +72,7 @@
 				<div id="hashtag-text-container" class="autoscrolling-container"><span id="hashtag-text">{{ hashtag }}</span></div>
 				<i id="hashtag-plus" class="fas fa-plus-circle"></i>
 			</div>
-			<button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#menu-container">
+			<button class="navbar-toggler collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#menu-container">
 				<i class="fas fa-bars"></i>
 			</button>
 		</nav>
@@ -157,7 +154,7 @@
 			{% endblock %}
 		</div>
 
-		<div id="feedback-modal" class="modal fade" role="dialog">
+		<div id="feedback-modal" class="modal fade" tabindex="-1" role="dialog">
 			<div class="modal-dialog modal-dialog-centered">
 				<div class="modal-content">
 					<div id="feedback-title">Send Feedback to the Developer</div>
@@ -221,7 +218,7 @@
 					<i class="fas fa-exclamation-triangle"></i>
 					<span class="toast-content"></span>
 				</div>
-				<div id="vote-timeout">
+				<div class="progress" id="vote-timeout">
 					<div id="vote-timeout-bar" class="progress-bar">
 					</div>
 				</div>

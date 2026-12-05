@@ -1,12 +1,12 @@
 """This module manages and counts user accesses and handles permissions."""
 
 import re
-from ast import literal_eval
 import colorsys
 import random
 import time
 from functools import wraps
-from typing import Callable, Optional, Dict, Tuple
+from typing import cast, Literal
+from collections.abc import Callable
 
 import ipware
 from django.contrib.sessions.models import Session
@@ -28,21 +28,19 @@ VOTE_EXPIRATION = 24 * 60 * 60
 
 
 def has_controls(user) -> bool:
-    """Determines whether the given user is allowed to control playback."""
     return user.username == "mod" or is_admin(user)
 
 
 def is_admin(user) -> bool:
-    """Determines whether the given user is the admin."""
     return user.is_superuser
 
 
 def has_privilege(user, privilege: Privileges):
     if privilege == Privileges.everybody:
         return True
-    elif privilege == Privileges.mod and has_controls(user):
+    if privilege == Privileges.mod and has_controls(user):
         return True
-    elif privilege == Privileges.admin and is_admin(user):
+    if privilege == Privileges.admin and is_admin(user):
         return True
     return False
 
@@ -62,12 +60,12 @@ def update_user_count() -> None:
         # fingerprint information is only available if is enabled
         methods.append("ip")
     else:
-        redis.put(f"user_ip_count", -1)
+        redis.put("user_ip_count", -1)
     if storage.get("fraud_prevention") == FraudPrevention.fingerprint:
         # fingerprint information is only available if is enabled
         methods.append("fingerprint")
     else:
-        redis.put(f"user_fingerprint_count", -1)
+        redis.put("user_fingerprint_count", -1)
 
     for method in methods:
         keys = [
@@ -77,14 +75,21 @@ def update_user_count() -> None:
         members = set()
         for key in keys:
             members.update(redis.connection.smembers(key))
-        redis.put(f"user_{method}_count", len(members))
+        count_key = f"user_{method}_count"
+        count_key = cast(
+            Literal["user_session_count", "user_ip_count", "user_fingerprint_count"],
+            count_key,
+        )
+        redis.put(count_key, len(members))
 
     session_count = redis.get("user_session_count")
     ip_count = redis.get("user_ip_count")
     fingerprint_count = redis.get("user_fingerprint_count")
     redis.put(
         "full_user_count",
-        f"{session_count} / {ip_count if ip_count >= 0 else "?"} / {fingerprint_count if fingerprint_count >= 0 else "?"}",
+        f"{session_count} / "
+        f"{ip_count if ip_count >= 0 else '?'} / "
+        f"{fingerprint_count if fingerprint_count >= 0 else '?'}",
     )
 
     if (
@@ -115,14 +120,12 @@ def get_count() -> int:
 
 
 def partymode_enabled() -> bool:
-    """Determines whether partymode is enabled,
-    based on the number of currently active users."""
     return get_count() >= storage.get("people_to_party")
 
 
-def get_client_ip(request: WSGIRequest):
+def get_client_ip(request: WSGIRequest) -> str:
     """Returns the origin IP of a given request or "" if not possible."""
-    request_ip, res = ipware.get_client_ip(
+    request_ip, _ = ipware.get_client_ip(
         request,
         proxy_trusted_ips=["172.16.0.0/12"] if conf.DOCKER else [],
     )
@@ -132,7 +135,7 @@ def get_client_ip(request: WSGIRequest):
 
 
 class UserUnidentifiable(Exception):
-    pass
+    """Raised when a request cannot be identified under the current fraud prevention regime.."""
 
 
 def try_vote(
@@ -219,9 +222,9 @@ def try_vote(
     return allowed
 
 
-def _get_user_identifications(request: WSGIRequest) -> Dict[str, str]:
+def _get_user_identifications(request: WSGIRequest) -> dict[str, str]:
     identifications = {
-        "session": request.session.session_key,
+        "session": request.session.session_key or "",
     }
     if (
         storage.get("fraud_detection")
@@ -235,7 +238,9 @@ def _get_user_identifications(request: WSGIRequest) -> Dict[str, str]:
         # only track fingerprints if it is explicitly enabled
         # which is achieved by only tracking them if it is in the request
         # because clients only send it if it is enabled
-        identifications["fingerprint"] = request.POST.get("fingerprint")
+        fingerprint = request.POST.get("fingerprint")
+        if fingerprint is not None:
+            identifications["fingerprint"] = fingerprint
     return identifications
 
 
@@ -246,13 +251,15 @@ def _get_next_color():
 
     offset = storage.get("color_offset")
 
-    hue = offset + next_index * (137.508 / 360)  # approximation for the golden angle
+    # approximation for the golden angle
+    hue = offset + next_index * (137.508 / 360)
     color = colorsys.hsv_to_rgb(hue, 0.4, 1)
 
-    return "#%02x%02x%02x" % tuple(round(v * 255) for v in color)
+    rgb = "".join(f"{round(value * 255):02x}" for value in color)
+    return f"#{rgb}"
 
 
-def color_of(request: WSGIRequest) -> Optional[str]:
+def color_of(request: WSGIRequest) -> str | None:
     identifications = _get_user_identifications(request)
     user = None
     if storage.get("fraud_prevention") == storage.FraudPrevention.none:
@@ -273,14 +280,14 @@ def color_of(request: WSGIRequest) -> Optional[str]:
     color = redis.connection.get(f"color:{user}")
     if color is None:
         color = _get_next_color()
-        # set the color for all available identification methods so the color persists when switching
+        # set the color for all available identification methods
+        # so the color persists when switching between them
         for identification in identifications.values():
             redis.connection.set(f"color:{identification}", color, ex=VOTE_EXPIRATION)
     return color
 
 
 def set_user_color(request: WSGIRequest, color=None) -> HttpResponse:
-    """Updates the color assigned to the session of the request."""
     from core.musiq import musiq
 
     if color is None:
@@ -299,7 +306,7 @@ def set_user_color(request: WSGIRequest, color=None) -> HttpResponse:
     return response
 
 
-def store_votes(votes: Dict[str, str], fingerprint: str) -> bool:
+def store_votes(votes: dict[str, str], fingerprint: str) -> bool:
     """Store the given votes in the internal data structures. Returns whether votes were stored."""
     fingerprint_song = f"votes:fingerprint-song:{fingerprint}"
 
@@ -313,16 +320,16 @@ def store_votes(votes: Dict[str, str], fingerprint: str) -> bool:
             song_fingerprint = f"votes:song-fingerprint:{queue_key}"
 
             pipe.hset(fingerprint_song, queue_key, vote)
-            pipe.hexpire(fingerprint_song, VOTE_EXPIRATION, queue_key)
+            pipe.hexpire(fingerprint_song, VOTE_EXPIRATION, queue_key)  # type: ignore[attr-defined]
             pipe.hset(song_fingerprint, fingerprint, vote)
-            pipe.hexpire(song_fingerprint, VOTE_EXPIRATION, fingerprint)
+            pipe.hexpire(song_fingerprint, VOTE_EXPIRATION, fingerprint)  # type: ignore[attr-defined]
         pipe.execute()
     return True
 
 
 def get_song_votes(
     queue_key: int,
-) -> Tuple[Optional[str], Optional[str], Dict[str, str]]:
+) -> tuple[str | None, str | None, dict[str, str]]:
     votes = {}
     requester = None
     if storage.get("fraud_prevention") == storage.FraudPrevention.none:
@@ -345,7 +352,7 @@ def get_song_votes(
     return requester, requester_vote, votes
 
 
-def get_user_votes(request: WSGIRequest) -> Dict[str, str]:
+def get_user_votes(request: WSGIRequest) -> dict[str, str]:
     votes = {}
     if storage.get("fraud_prevention") == storage.FraudPrevention.ip:
         client_ip = get_client_ip(request)
@@ -386,11 +393,11 @@ def tracked(
 
         identifications = _get_user_identifications(request)
 
-        for method in identifications:
+        for method, identification in identifications.items():
             key = f"users_{method}:{minute}"
 
             pipe = redis.connection.pipeline()
-            pipe.sadd(key, identifications[method])
+            pipe.sadd(key, identification)
             pipe.expire(key, 70 * 60)
             pipe.execute()
 

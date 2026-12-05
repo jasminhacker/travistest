@@ -15,7 +15,6 @@ from core.util import strtobool, extract_value
 
 
 def start() -> None:
-    """Initializes this module. Checks whether internet is accessible."""
     _check_internet()
 
 
@@ -35,7 +34,6 @@ def _check_internet() -> None:
 
 @control
 def set_interactivity(request: WSGIRequest) -> HttpResponse:
-    """Sets interactivity based on the given value."""
     value, response = extract_value(request.POST)
     if value not in [
         getattr(storage.Interactivity, attr)
@@ -49,7 +47,6 @@ def set_interactivity(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_color_indication(request: WSGIRequest) -> HttpResponse:
-    """Sets color indication based on the given value."""
     value, response = extract_value(request.POST)
     if value not in [
         getattr(storage.Privileges, attr)
@@ -69,15 +66,15 @@ def update_user_count(_request: WSGIRequest) -> None:
 
 @control
 def set_fraud_detection(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables logging of requests and play logs based on the given value."""
     value, response = extract_value(request.POST)
     storage.put("fraud_detection", strtobool(value))
+    if not strtobool(value):
+        redis.put("fraud_detected", False)
     return response
 
 
 @control
 def set_fraud_prevention(request: WSGIRequest) -> HttpResponse:
-    """Sets fraud prevention based on the given value."""
     value, response = extract_value(request.POST)
     if value not in [
         getattr(storage.FraudPrevention, attr)
@@ -86,6 +83,10 @@ def set_fraud_prevention(request: WSGIRequest) -> HttpResponse:
     ]:
         return HttpResponseBadRequest("Invalid value")
     storage.put("fraud_prevention", value)
+    if value != storage.FraudPrevention.none:
+        # even if fraud is still detected, there is nothing more the admin can do
+        # so don't show the banner anymore
+        redis.put("fraud_detected", False)
     if value == storage.FraudPrevention.fingerprint:
         # fingerprints are only generated after enabling this option
         # in order for the server to be able to check voting behavior,
@@ -102,7 +103,6 @@ def set_fraud_prevention(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_downvotes_to_kick(request: WSGIRequest) -> HttpResponse:
-    """Sets the number of downvotes that are needed to remove a song from the queue."""
     value, response = extract_value(request.POST)
     storage.put("downvotes_to_kick", int(value))
     return response
@@ -158,13 +158,11 @@ def set_connectivity_host(request: WSGIRequest) -> HttpResponse:
 
 @control
 def check_internet(_request: WSGIRequest) -> None:
-    """Checks whether an internet connection exists and updates the internal state."""
     _check_internet()
 
 
 @control
 def set_new_music_only(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables the new music only mode based on the given value."""
     value, response = extract_value(request.POST)
     storage.put("new_music_only", strtobool(value))
     return response
@@ -172,7 +170,6 @@ def set_new_music_only(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_enqueue_first(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables the new music only mode based on the given value."""
     value, response = extract_value(request.POST)
     storage.put("enqueue_first", strtobool(value))
     return response
@@ -180,7 +177,6 @@ def set_enqueue_first(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_song_cooldown(request: WSGIRequest) -> HttpResponse:
-    """Enables or disables the new music only mode based on the given value."""
     value, response = extract_value(request.POST)
     storage.put("song_cooldown", float(value))
     return response
@@ -196,7 +192,6 @@ def set_max_download_size(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_max_playlist_items(request: WSGIRequest) -> HttpResponse:
-    """Sets the maximum number of songs that are downloaded from a playlist."""
     value, response = extract_value(request.POST)
     storage.put("max_playlist_items", int(value))
     return response
@@ -204,7 +199,6 @@ def set_max_playlist_items(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_max_queue_length(request: WSGIRequest) -> HttpResponse:
-    """Sets the maximum number of songs that are downloaded from a playlist."""
     value, response = extract_value(request.POST)
     storage.put("max_queue_length", int(value))
     return response
@@ -212,7 +206,6 @@ def set_max_queue_length(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_additional_keywords(request: WSGIRequest) -> HttpResponse:
-    """Sets the keywords to filter out of results."""
     value, response = extract_value(request.POST)
     storage.put("additional_keywords", value)
     return response
@@ -220,7 +213,6 @@ def set_additional_keywords(request: WSGIRequest) -> HttpResponse:
 
 @control
 def set_forbidden_keywords(request: WSGIRequest) -> HttpResponse:
-    """Sets the keywords to filter out of results."""
     value, response = extract_value(request.POST)
     storage.put("forbidden_keywords", value)
     return response

@@ -11,16 +11,16 @@ class Interactivity:
     upvotes_only = "Upvotes only"
     no_control = "No control"
 
-class FraudPrevention:
-    none = "None"
-    ip = "IP checking"
-    fingerprint = "Browser fingerprinting"
-
 class Privileges:
     everybody = "Everybody"
     mod = "Mod and admin"
     admin = "Admin only"
     nobody = "Nobody"
+
+class FraudPrevention:
+    none = "None"
+    ip = "IP checking"
+    fingerprint = "Browser fingerprinting"
 
 PlatformEnabled = Literal[
     "local_enabled",
@@ -86,9 +86,6 @@ def get(
 @overload
 def get(
     key: Literal[
-        "interactivity",
-        "fraud_prevention",
-        "color_indication",
         "connectivity_host",
         "additional_keywords",
         "forbidden_keywords",
@@ -102,9 +99,11 @@ def get(
     ]
 ) -> str: ...
 @overload
-def get(key: Literal["initial_resolution"]) -> tuple[int, int]: ...
+def get(key: Literal["interactivity"]) -> Interactivity: ...
 @overload
-def get(key: Literal["fixed_color"]) -> tuple[float, float, float]: ...
+def get(key: Literal["color_indication"]) -> Privileges: ...
+@overload
+def get(key: Literal["fraud_prevention"]) -> FraudPrevention: ...
 @overload
 def put(
     key: Literal[
@@ -157,8 +156,8 @@ def put(
 def put(
     key: Literal[
         "interactivity",
-        "fraud_prevention",
         "color_indication",
+        "fraud_prevention",
         "connectivity_host",
         "additional_keywords",
         "forbidden_keywords",
@@ -172,7 +171,3 @@ def put(
     ],
     value: str,
 ) -> None: ...
-@overload
-def put(key: Literal["initial_resolution"], value: tuple[int, int]) -> None: ...
-@overload
-def put(key: Literal["fixed_color"], value: tuple[float, float, float]) -> None: ...
